@@ -1,4 +1,5 @@
 using System;
+using ReadyOrNot.Characters;
 using UnityEngine;
 
 namespace ReadyOrNot.Player
@@ -30,12 +31,13 @@ namespace ReadyOrNot.Player
         [SerializeField, Min(0f)] private float wallPadding = 0.05f;
         [Tooltip("How fast the camera moves back out after clearing a wall, in meters per second.")]
         [SerializeField, Min(0.01f)] private float returnSpeed = 6f;
-        [Tooltip("Optional render-only child of the target to hide when the camera is very close.")]
+        [Tooltip("Optional close-range visual for targets that do not use Character Instance.")]
         [SerializeField] private GameObject closeRangeVisual;
-        [Tooltip("Hide that visual below this distance from the orbit pivot. Set to zero to always show it.")]
+        [Tooltip("Hide the target model below this distance from the orbit pivot. Set to zero to always show it.")]
         [SerializeField, Min(0f)] private float hideVisualDistance = 0.7f;
 
         private Camera view;
+        private CharacterInstance character;
         private RaycastHit[] hits = new RaycastHit[8];
         private Collider[] overlaps = new Collider[8];
         private float pitch;
@@ -49,6 +51,8 @@ namespace ReadyOrNot.Player
         private void Awake()
         {
             view = GetComponent<Camera>();
+            if (target != null)
+                character = target.GetComponent<CharacterInstance>();
             Yaw = target != null ? target.eulerAngles.y : transform.eulerAngles.y;
             pitch = Mathf.Clamp(startingPitch, minimumPitch, maximumPitch);
         }
@@ -165,6 +169,12 @@ namespace ReadyOrNot.Player
 
         private void UpdateVisual(bool hide)
         {
+            if (character != null)
+            {
+                character.SetModelHidden(hide);
+                return;
+            }
+
             if (closeRangeVisual == null || target == null || closeRangeVisual == target.gameObject ||
                 !closeRangeVisual.transform.IsChildOf(target))
                 return;

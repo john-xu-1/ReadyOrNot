@@ -1,3 +1,4 @@
+using ReadyOrNot.Characters;
 using ReadyOrNot.Player;
 using Unity.Netcode;
 using UnityEngine;
@@ -5,6 +6,7 @@ using UnityEngine;
 namespace ReadyOrNot.Multiplayer
 {
     [RequireComponent(typeof(CharacterInput), typeof(CharacterMotor), typeof(CharacterController))]
+    [RequireComponent(typeof(CharacterInstance))]
     public sealed class MultiplayerPlayer : NetworkBehaviour
     {
         private const double InputTimeout = 0.35;
@@ -18,8 +20,8 @@ namespace ReadyOrNot.Multiplayer
         };
 
         [SerializeField] private GameObject playerCamera;
-        [SerializeField] private Renderer avatar;
 
+        private CharacterInstance character;
         private CharacterInput input;
         private CharacterMotor motor;
         private CharacterController body;
@@ -38,6 +40,7 @@ namespace ReadyOrNot.Multiplayer
 
         private void Awake()
         {
+            character = GetComponent<CharacterInstance>();
             input = GetComponent<CharacterInput>();
             motor = GetComponent<CharacterMotor>();
             body = GetComponent<CharacterController>();
@@ -46,10 +49,7 @@ namespace ReadyOrNot.Multiplayer
         public override void OnNetworkSpawn()
         {
             body.enabled = IsServer;
-            var color = new MaterialPropertyBlock();
-            avatar.GetPropertyBlock(color);
-            color.SetColor(BaseColor, PlayerColors[OwnerClientId % (ulong)PlayerColors.Length]);
-            avatar.SetPropertyBlock(color);
+            TintModel();
 
             if (IsOwner)
             {
@@ -75,6 +75,22 @@ namespace ReadyOrNot.Multiplayer
             input.enabled = false;
             playerCamera.SetActive(false);
             body.enabled = false;
+            character.Combat?.ExitCombat();
+        }
+
+        private void TintModel()
+        {
+            if (character.Model == null)
+                return;
+
+            var properties = new MaterialPropertyBlock();
+            Color tint = PlayerColors[OwnerClientId % (ulong)PlayerColors.Length];
+            foreach (var modelRenderer in character.Model.GetComponentsInChildren<Renderer>(true))
+            {
+                modelRenderer.GetPropertyBlock(properties);
+                properties.SetColor(BaseColor, tint);
+                modelRenderer.SetPropertyBlock(properties);
+            }
         }
 
         private void SampleInput(Vector2 move, float yaw, bool sprint, bool jump)
