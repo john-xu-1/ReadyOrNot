@@ -158,7 +158,7 @@ MonoBehaviour:
   maximumPitch: 70
   obstructionLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 51
   collisionRadius: 0.22
   wallPadding: 0.05
   returnSpeed: 6
@@ -220,7 +220,7 @@ CharacterController:
   m_Height: 1.9
   m_Radius: 0.35
   m_SlopeLimit: 45
-  m_StepOffset: 0.28
+  m_StepOffset: 0.38
   m_SkinWidth: 0.04
   m_MinMoveDistance: 0
   m_Center: {x: 0, y: 0.95, z: 0}
@@ -236,15 +236,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 46c17770bc91e460199a860bc6a9bf70, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Player.CharacterMotor
-  walkSpeed: 4
-  sprintSpeed: 6.5
+  walkSpeed: 8
+  sprintSpeed: 10.5
   groundAcceleration: 30
   groundBraking: 38
   airAcceleration: 8
   turnSpeed: 900
   groundLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 51
   groundSnapDistance: 0.25
   jumpHeight: 1.15
   gravity: 24
@@ -266,7 +266,7 @@ MonoBehaviour:
   inputActions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   actionMap: Player
   orbitCamera: {fileID: 3806476296247234114}
-  mouseSensitivity: 0.12
+  mouseSensitivity: 0.5
   stickSensitivity: 180
   invertVerticalLook: 0
   lockCursor: 1

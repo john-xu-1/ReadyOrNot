@@ -12,13 +12,15 @@ namespace ReadyOrNot.Player
         [SerializeField, Min(0f)] private float walkSpeed = 4f;
         [Tooltip("Top speed while sprint is held, in meters per second.")]
         [SerializeField, Min(0f)] private float sprintSpeed = 6.5f;
-        [Tooltip("How quickly movement builds up or changes direction, in meters per second squared.")]
+        [Tooltip("How quickly ground speed reaches the requested speed, in meters per second squared.")]
         [SerializeField, Min(0f)] private float groundAcceleration = 30f;
         [Tooltip("How quickly the character stops after movement input is released.")]
         [SerializeField, Min(0f)] private float groundBraking = 38f;
+        [Tooltip("How fast ground movement changes direction, in degrees per second. Zero makes direction changes instant.")]
+        [SerializeField, Min(0f)] private float groundSteeringSpeed = 0f;
         [Tooltip("How quickly input can change horizontal velocity in midair.")]
         [SerializeField, Min(0f)] private float airAcceleration = 8f;
-        [Tooltip("How fast the character turns toward its travel direction, in degrees per second.")]
+        [Tooltip("How fast the character model turns to face actual travel, in degrees per second.")]
         [SerializeField, Min(0f)] private float turnSpeed = 900f;
 
         [Header("Ground")]
@@ -72,10 +74,7 @@ namespace ReadyOrNot.Player
             move = Vector2.ClampMagnitude(move, 1f);
             Vector3 desiredVelocity = Quaternion.Euler(0f, viewYaw, 0f) *
                 new Vector3(move.x, 0f, move.y) * (sprint ? sprintSpeed : walkSpeed);
-            float acceleration = startedGrounded
-                ? (move.sqrMagnitude > 0f ? groundAcceleration : groundBraking)
-                : airAcceleration;
-            planarVelocity = Vector3.MoveTowards(planarVelocity, desiredVelocity, acceleration * deltaTime);
+            UpdatePlanarVelocity(desiredVelocity, startedGrounded, deltaTime);
 
             bool jumped = jumpHeight > 0f && (jumpPressed || jumpRemaining > 0f) &&
                 (startedGrounded || coyoteRemaining > 0f);
@@ -129,6 +128,33 @@ namespace ReadyOrNot.Player
                 Quaternion heading = Quaternion.LookRotation(travel);
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, heading, turnSpeed * deltaTime);
             }
+        }
+
+        private void UpdatePlanarVelocity(Vector3 desiredVelocity, bool grounded, float deltaTime)
+        {
+            if (!grounded || desiredVelocity.sqrMagnitude == 0f)
+            {
+                float acceleration = grounded ? groundBraking : airAcceleration;
+                planarVelocity = Vector3.MoveTowards(planarVelocity, desiredVelocity, acceleration * deltaTime);
+                return;
+            }
+
+            // Steer the existing speed independently so an abrupt turn does not have to rebuild momentum.
+            float desiredSpeed = desiredVelocity.magnitude;
+            float speed = Mathf.MoveTowards(planarVelocity.magnitude, desiredSpeed, groundAcceleration * deltaTime);
+            Vector3 direction = desiredVelocity / desiredSpeed;
+            if (groundSteeringSpeed > 0f && planarVelocity.sqrMagnitude > 0.0001f)
+            {
+                float maxTurn = groundSteeringSpeed * deltaTime;
+                float angle = Vector3.SignedAngle(planarVelocity, direction, Vector3.up);
+                if (Mathf.Abs(angle) > maxTurn)
+                {
+                    direction = Quaternion.AngleAxis(Mathf.Sign(angle) * maxTurn, Vector3.up) *
+                        planarVelocity.normalized;
+                }
+            }
+
+            planarVelocity = direction * speed;
         }
 
         private bool TryGetGround(float maxGap, out RaycastHit ground, out float gap)
