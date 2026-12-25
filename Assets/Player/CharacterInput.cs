@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -31,9 +32,13 @@ namespace ReadyOrNot.Player
         private InputAction look;
         private InputAction jump;
         private InputAction sprint;
+        private InputAction interact;
         private bool cursorCaptured;
         private CursorLockMode previousLockMode;
         private bool previousCursorVisibility;
+
+        public event Action<Vector2, float, bool, bool> MovementSampled;
+        public event Action InteractPressed;
 
         private void Awake()
         {
@@ -46,6 +51,7 @@ namespace ReadyOrNot.Player
                 look = map?.FindAction("Look");
                 jump = map?.FindAction("Jump");
                 sprint = map?.FindAction("Sprint");
+                interact = map?.FindAction("Interact");
             }
 
             if (move == null || look == null || jump == null || sprint == null || orbitCamera == null)
@@ -101,8 +107,16 @@ namespace ReadyOrNot.Player
             lookInput.y *= invertVerticalLook ? 1f : -1f;
             orbitCamera.AddLook(lookInput * lookScale);
 
-            motor.Simulate(move.ReadValue<Vector2>(), orbitCamera.Yaw, sprint.IsPressed(),
-                jump.WasPressedThisFrame(), deltaTime);
+            Vector2 movement = move.ReadValue<Vector2>();
+            bool sprintHeld = sprint.IsPressed();
+            bool jumpPressed = jump.WasPressedThisFrame();
+            if (MovementSampled != null)
+                MovementSampled.Invoke(movement, orbitCamera.Yaw, sprintHeld, jumpPressed);
+            else
+                motor.Simulate(movement, orbitCamera.Yaw, sprintHeld, jumpPressed, deltaTime);
+
+            if (interact?.WasPressedThisFrame() == true)
+                InteractPressed?.Invoke();
         }
 
         private void CaptureCursor()
