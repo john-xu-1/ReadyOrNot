@@ -1,0 +1,184 @@
+using System;
+using UnityEngine;
+
+namespace ReadyOrNot.Player
+{
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(Camera))]
+    public sealed class OrbitCamera : MonoBehaviour
+    {
+        [Header("Follow")]
+        [Tooltip("Character root. The orbit pivot is measured up from its world position.")]
+        [SerializeField] private Transform target;
+        [Tooltip("Height of the orbit pivot above the target, in meters.")]
+        [SerializeField, Min(0f)] private float pivotHeight = 1.45f;
+        [Tooltip("Preferred distance behind the orbit pivot, in meters.")]
+        [SerializeField, Min(0.1f)] private float followDistance = 4f;
+        [Tooltip("Starting vertical angle. Positive angles look down at the target.")]
+        [SerializeField, Range(-85f, 85f)] private float startingPitch = 15f;
+
+        [Header("Look Limits")]
+        [SerializeField, Range(-85f, 85f)] private float minimumPitch = -35f;
+        [SerializeField, Range(-85f, 85f)] private float maximumPitch = 70f;
+
+        [Header("Obstructions")]
+        [Tooltip("Layers that can move the camera closer. Trigger colliders and the target hierarchy are ignored.")]
+        [SerializeField] private LayerMask obstructionLayers = Physics.DefaultRaycastLayers;
+        [Tooltip("Minimum radius of the camera collision probe in meters. It grows if the near clip plane needs more room.")]
+        [SerializeField, Min(0.01f)] private float collisionRadius = 0.22f;
+        [Tooltip("Extra distance to leave between the probe and an obstruction.")]
+        [SerializeField, Min(0f)] private float wallPadding = 0.05f;
+        [Tooltip("How fast the camera moves back out after clearing a wall, in meters per second.")]
+        [SerializeField, Min(0.01f)] private float returnSpeed = 6f;
+        [Tooltip("Optional render-only child of the target to hide when the camera is very close.")]
+        [SerializeField] private GameObject closeRangeVisual;
+        [Tooltip("Hide that visual below this distance from the orbit pivot. Set to zero to always show it.")]
+        [SerializeField, Min(0f)] private float hideVisualDistance = 0.7f;
+
+        private Camera view;
+        private RaycastHit[] hits = new RaycastHit[8];
+        private Collider[] overlaps = new Collider[8];
+        private float pitch;
+        private float currentDistance;
+        private bool placed;
+        private bool visualHidden;
+
+        public float Yaw { get; private set; }
+        public float CurrentDistance => currentDistance;
+
+        private void Awake()
+        {
+            view = GetComponent<Camera>();
+            Yaw = target != null ? target.eulerAngles.y : transform.eulerAngles.y;
+            pitch = Mathf.Clamp(startingPitch, minimumPitch, maximumPitch);
+        }
+
+        private void OnValidate() => maximumPitch = Mathf.Max(minimumPitch, maximumPitch);
+
+        private void OnDisable()
+        {
+            placed = false;
+            UpdateVisual(false);
+        }
+
+        /// <summary>Apply yaw and pitch deltas in degrees. The input source owns sensitivity and inversion.</summary>
+        public void AddLook(Vector2 degrees)
+        {
+            Yaw = Mathf.Repeat(Yaw + degrees.x, 360f);
+            pitch = Mathf.Clamp(pitch + degrees.y, minimumPitch, maximumPitch);
+        }
+
+        private void LateUpdate()
+        {
+            if (target == null)
+                return;
+
+            Quaternion rotation = Quaternion.Euler(pitch, Yaw, 0f);
+            Vector3 pivot = target.position + Vector3.up * pivotHeight;
+            Vector3 back = rotation * Vector3.back;
+            float nearHeight = view.nearClipPlane * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * 0.5f);
+            float nearWidth = nearHeight * view.aspect;
+            float radius = Mathf.Max(collisionRadius,
+                new Vector3(nearWidth, nearHeight, view.nearClipPlane).magnitude);
+
+            float clearDistance = FindClearDistance(pivot, back, radius, out float sweepStart);
+            // Retract immediately to avoid clipping. Ease out when an obstruction clears.
+            currentDistance = placed
+                ? Mathf.Clamp(Mathf.MoveTowards(currentDistance, clearDistance, returnSpeed * Time.deltaTime),
+                    sweepStart, clearDistance)
+                : clearDistance;
+            transform.SetPositionAndRotation(pivot + back * currentDistance, rotation);
+            placed = true;
+            UpdateVisual(currentDistance < hideVisualDistance);
+        }
+
+        private float FindClearDistance(Vector3 pivot, Vector3 back, float radius, out float sweepStart)
+        {
+            sweepStart = 0f;
+            float limit = followDistance;
+            if (OverlapsWorld(pivot, radius))
+            {
+                if (OverlapsWorld(pivot, 0.01f))
+                    return 0f;
+
+                // Sweeps skip initial overlaps. Find a clear start without crossing a wall along the sight line.
+                limit = CastDistance(pivot, back, 0f, limit);
+                float step = radius * 0.5f;
+                int samples = Mathf.CeilToInt(limit / step);
+                for (int i = 1; i <= samples; i++)
+                {
+                    float distance = Mathf.Min(i * step, limit);
+                    if (OverlapsWorld(pivot + back * distance, radius))
+                        continue;
+
+                    sweepStart = distance;
+                    return distance + CastDistance(pivot + back * distance, back, radius, limit - distance);
+                }
+
+                return 0f;
+            }
+
+            return CastDistance(pivot, back, radius, limit);
+        }
+
+        private float CastDistance(Vector3 origin, Vector3 direction, float radius, float distance)
+        {
+            if (distance <= 0f)
+                return 0f;
+
+            int count;
+            while ((count = radius > 0f
+                       ? Physics.SphereCastNonAlloc(origin, radius, direction, hits, distance,
+                           obstructionLayers, QueryTriggerInteraction.Ignore)
+                       : Physics.RaycastNonAlloc(origin, direction, hits, distance,
+                           obstructionLayers, QueryTriggerInteraction.Ignore)) == hits.Length)
+            {
+                Array.Resize(ref hits, hits.Length * 2);
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (!hits[i].collider.transform.IsChildOf(target))
+                    distance = Mathf.Min(distance, Mathf.Max(0f, hits[i].distance - wallPadding));
+            }
+
+            return distance;
+        }
+
+        private bool OverlapsWorld(Vector3 position, float radius)
+        {
+            int count;
+            while ((count = Physics.OverlapSphereNonAlloc(position, radius, overlaps, obstructionLayers,
+                       QueryTriggerInteraction.Ignore)) == overlaps.Length)
+            {
+                Array.Resize(ref overlaps, overlaps.Length * 2);
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (!overlaps[i].transform.IsChildOf(target))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void UpdateVisual(bool hide)
+        {
+            if (closeRangeVisual == null || target == null || closeRangeVisual == target.gameObject ||
+                !closeRangeVisual.transform.IsChildOf(target))
+                return;
+
+            if (hide && !visualHidden && closeRangeVisual.activeSelf)
+            {
+                closeRangeVisual.SetActive(false);
+                visualHidden = true;
+            }
+            else if (!hide && visualHidden)
+            {
+                closeRangeVisual.SetActive(true);
+                visualHidden = false;
+            }
+        }
+    }
+}

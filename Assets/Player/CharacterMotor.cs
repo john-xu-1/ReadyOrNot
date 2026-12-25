@@ -1,0 +1,182 @@
+using System;
+using UnityEngine;
+
+namespace ReadyOrNot.Player
+{
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class CharacterMotor : MonoBehaviour
+    {
+        [Header("Movement")]
+        [Tooltip("Top walking speed in meters per second.")]
+        [SerializeField, Min(0f)] private float walkSpeed = 4f;
+        [Tooltip("Top speed while sprint is held, in meters per second.")]
+        [SerializeField, Min(0f)] private float sprintSpeed = 6.5f;
+        [Tooltip("How quickly movement builds up or changes direction, in meters per second squared.")]
+        [SerializeField, Min(0f)] private float groundAcceleration = 30f;
+        [Tooltip("How quickly the character stops after movement input is released.")]
+        [SerializeField, Min(0f)] private float groundBraking = 38f;
+        [Tooltip("How quickly input can change horizontal velocity in midair.")]
+        [SerializeField, Min(0f)] private float airAcceleration = 8f;
+        [Tooltip("How fast the character turns toward its travel direction, in degrees per second.")]
+        [SerializeField, Min(0f)] private float turnSpeed = 900f;
+
+        [Header("Ground")]
+        [Tooltip("Layers that can support the character. Slope Limit and Step Offset are on the Character Controller.")]
+        [SerializeField] private LayerMask groundLayers = Physics.DefaultRaycastLayers;
+        [Tooltip("Maximum drop in meters the character can follow while walking downhill or down a step.")]
+        [SerializeField, Min(0f)] private float groundSnapDistance = 0.25f;
+
+        [Header("Jump and Fall")]
+        [Tooltip("Jump height in meters on level ground. Set to zero to disable jumping.")]
+        [SerializeField, Min(0f)] private float jumpHeight = 1.15f;
+        [Tooltip("Downward acceleration in meters per second squared.")]
+        [SerializeField, Min(0.01f)] private float gravity = 24f;
+        [Tooltip("Maximum downward speed in meters per second.")]
+        [SerializeField, Min(0.01f)] private float maxFallSpeed = 35f;
+        [Tooltip("Seconds after stepping off an edge during which a jump still works.")]
+        [SerializeField, Min(0f)] private float coyoteTime = 0.1f;
+        [Tooltip("Seconds before landing during which a jump press is remembered.")]
+        [SerializeField, Min(0f)] private float jumpBufferTime = 0.12f;
+
+        private const float GroundHoldSpeed = 2f;
+        private CharacterController body;
+        private RaycastHit[] groundHits = new RaycastHit[8];
+        private Vector3 planarVelocity;
+        private float verticalSpeed;
+        private float coyoteRemaining;
+        private float jumpRemaining;
+
+        public bool IsGrounded { get; private set; }
+        public Vector3 GroundNormal { get; private set; } = Vector3.up;
+        public Vector3 Velocity { get; private set; }
+
+        private void Awake() => body = GetComponent<CharacterController>();
+
+        /// <summary>Advance the motor once per frame with camera-relative movement and a one-frame jump press.</summary>
+        public void Simulate(Vector2 move, float viewYaw, bool sprint, bool jumpPressed, float deltaTime)
+        {
+            if (deltaTime <= 0f || !isActiveAndEnabled || !body.enabled)
+                return;
+
+            Vector3 start = transform.position;
+            // PhysX can leave the capsule a skin-width above a supporting surface.
+            float slopeUpDot = Mathf.Cos(body.slopeLimit * Mathf.Deg2Rad);
+            float contactDistance = body.skinWidth / Mathf.Max(slopeUpDot, 0.5f) + 0.015f;
+            RaycastHit support = default;
+            bool startedGrounded = verticalSpeed <= 0f &&
+                TryGetGround(contactDistance, out support, out _);
+            coyoteRemaining = startedGrounded ? coyoteTime : Mathf.Max(0f, coyoteRemaining - deltaTime);
+            jumpRemaining = jumpPressed ? jumpBufferTime : Mathf.Max(0f, jumpRemaining - deltaTime);
+
+            move = Vector2.ClampMagnitude(move, 1f);
+            Vector3 desiredVelocity = Quaternion.Euler(0f, viewYaw, 0f) *
+                new Vector3(move.x, 0f, move.y) * (sprint ? sprintSpeed : walkSpeed);
+            float acceleration = startedGrounded
+                ? (move.sqrMagnitude > 0f ? groundAcceleration : groundBraking)
+                : airAcceleration;
+            planarVelocity = Vector3.MoveTowards(planarVelocity, desiredVelocity, acceleration * deltaTime);
+
+            bool jumped = jumpHeight > 0f && (jumpPressed || jumpRemaining > 0f) &&
+                (startedGrounded || coyoteRemaining > 0f);
+            if (jumped)
+            {
+                verticalSpeed = Mathf.Sqrt(2f * gravity * jumpHeight);
+                coyoteRemaining = 0f;
+                jumpRemaining = 0f;
+            }
+
+            Vector3 movement = planarVelocity * deltaTime;
+            float verticalDisplacement;
+            if (startedGrounded && !jumped)
+            {
+                movement = Vector3.ProjectOnPlane(movement, support.normal).normalized * movement.magnitude;
+                verticalSpeed = -GroundHoldSpeed;
+                verticalDisplacement = verticalSpeed * deltaTime;
+            }
+            else
+            {
+                float initialVerticalSpeed = verticalSpeed;
+                verticalSpeed = Mathf.Max(verticalSpeed - gravity * deltaTime, -maxFallSpeed);
+                verticalDisplacement = (initialVerticalSpeed + verticalSpeed) * 0.5f * deltaTime;
+            }
+
+            CollisionFlags contacts = body.Move(movement + Vector3.up * verticalDisplacement);
+            if ((contacts & CollisionFlags.Above) != 0 && verticalSpeed > 0f)
+                verticalSpeed = 0f;
+
+            // Snap only when walking off support. A fall or jump must land through regular movement.
+            if (startedGrounded && !jumped && groundSnapDistance > contactDistance &&
+                TryGetGround(groundSnapDistance, out _, out float drop) && drop > contactDistance)
+            {
+                body.Move(Vector3.down * (drop + 0.01f));
+            }
+
+            IsGrounded = false;
+            GroundNormal = Vector3.up;
+            if (!jumped && verticalSpeed <= 0f && TryGetGround(contactDistance, out RaycastHit ground, out _))
+            {
+                IsGrounded = true;
+                GroundNormal = ground.normal;
+                verticalSpeed = -GroundHoldSpeed;
+                coyoteRemaining = coyoteTime;
+            }
+
+            Velocity = (transform.position - start) / deltaTime;
+            Vector3 travel = new Vector3(Velocity.x, 0f, Velocity.z);
+            if (move.sqrMagnitude > 0.001f && travel.sqrMagnitude > 0.01f)
+            {
+                Quaternion heading = Quaternion.LookRotation(travel);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, heading, turnSpeed * deltaTime);
+            }
+        }
+
+        private bool TryGetGround(float maxGap, out RaycastHit ground, out float gap)
+        {
+            const float probeLift = 0.1f;
+            float radius = body.radius;
+            float castRadius = Mathf.Max(radius - body.skinWidth, radius * 0.5f);
+            float radiusDifference = radius - castRadius;
+            float minUpDot = Mathf.Max(0.05f, Mathf.Cos(body.slopeLimit * Mathf.Deg2Rad));
+            Vector3 lowerCenter = transform.TransformPoint(body.center) -
+                Vector3.up * Mathf.Max(0f, body.height * 0.5f - radius);
+            Vector3 origin = lowerCenter + Vector3.up * probeLift;
+            float reach = probeLift + maxGap + radiusDifference / minUpDot;
+
+            int count;
+            while ((count = Physics.SphereCastNonAlloc(origin, castRadius, Vector3.down, groundHits, reach,
+                       groundLayers, QueryTriggerInteraction.Ignore)) == groundHits.Length)
+            {
+                Array.Resize(ref groundHits, groundHits.Length * 2);
+            }
+
+            ground = default;
+            gap = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = groundHits[i];
+                if (hit.distance <= 0f || hit.normal.y < minUpDot || hit.collider.transform.IsChildOf(transform))
+                    continue;
+
+                // A sphere can report a blended edge normal. Confirm the supporting face when possible.
+                float supportGap = hit.distance - probeLift - radiusDifference / hit.normal.y;
+                if (supportGap > maxGap || supportGap >= gap)
+                    continue;
+
+                Vector3 faceOrigin = hit.point + hit.normal * 0.04f + Vector3.up * 0.04f;
+                if (hit.collider.Raycast(new Ray(faceOrigin, -hit.normal), out RaycastHit face, 0.12f))
+                {
+                    if (face.normal.y < minUpDot)
+                        continue;
+
+                    hit.normal = face.normal;
+                }
+
+                ground = hit;
+                gap = supportGap;
+            }
+
+            return ground.collider != null;
+        }
+    }
+}
