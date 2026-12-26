@@ -56,6 +56,8 @@ namespace ReadyOrNot.Player
         public bool IsGrounded { get; private set; }
         public Vector3 GroundNormal { get; private set; } = Vector3.up;
         public Vector3 Velocity { get; private set; }
+        public float VerticalSpeed => verticalSpeed;
+        public bool IsSprinting { get; private set; }
         public bool ControlsLocked => controlLockRemaining > 0f;
 
         private void Awake() => body = GetComponent<CharacterController>();
@@ -101,6 +103,7 @@ namespace ReadyOrNot.Player
             jumpRemaining = jumpPressed ? jumpBufferTime : Mathf.Max(0f, jumpRemaining - deltaTime);
 
             move = Vector2.ClampMagnitude(move, 1f);
+            IsSprinting = sprint && move.sqrMagnitude > 0f;
             Vector3 desiredVelocity = Quaternion.Euler(0f, viewYaw, 0f) *
                 new Vector3(move.x, 0f, move.y) * (sprint ? sprintSpeed : walkSpeed);
             UpdatePlanarVelocity(desiredVelocity, startedGrounded, deltaTime);

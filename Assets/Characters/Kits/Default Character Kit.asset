@@ -12,8 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 57ab63389cf4547d3ba7bab2a8430e94, type: 3}
   m_Name: Default Character Kit
   m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.CharacterKit
-  modelPrefab: {fileID: 2672140013422181123, guid: af9cfa36a658c45d08d30190fb943d3e, type: 3}
+  modelPrefab: {fileID: 3352567805696628288, guid: 091d11b9d162e4df49883454f1df732b, type: 3}
   baseStats:
     attack: 10
     maxHealth: 100
     defense: 5
+  animatorController: {fileID: 9100000, guid: 8802b751fec154bebbd88e3fed06a474, type: 2}
+  moveReferenceSpeed: 8
+  movePlaybackAtReferenceSpeed: 3.4

@@ -8,7 +8,41 @@
 
 ## Extend the shared rig
 
-Put shared animation or gameplay components next to **Character Instance** on the rig. Model-specific additions stay on the model prefab. After initialization, shared components can use `CharacterInstance.Model` and `CharacterInstance.Animator`. For example, a locomotion component can feed `CharacterMotor.Velocity` and `CharacterMotor.IsGrounded` to the Animator without changing movement or individual kit assets. Keep Animator root motion off while Character Motor drives movement.
+The Default Character Kit uses the **UnityDummy Model** prefab. Edit that wrapper to add model-specific attachments or change Animator settings. Shared components can use `CharacterInstance.Model` and `CharacterInstance.Animator` after initialization.
+
+### Animator workflow
+
+1. Double-click **Assets/Characters/Animations/Character Animator.controller** to open its graph in the Animator window. UnityDummy's **Animator** component uses this controller.
+2. Select a state and assign your clip to **Motion** in the Inspector. Click a transition arrow to change its conditions, duration, exit time, or interruption settings.
+3. To give another character different transitions, duplicate the full **Animator Controller** asset and edit the copy. Assign it to **Animator Controller** on that character's kit, or set it on the model prefab's Animator. The kit field takes precedence when assigned.
+
+| Add in this order | State | Clip |
+| --- | --- | --- |
+| 1 | Idle | Relaxed standing loop. |
+| 2 | Move | In-place jog or run loop for normal movement. |
+| 3 | Sprint | Faster in-place run loop for sprinting. |
+| 4 | Jump | Short takeoff and rise. |
+| 5 | Fall | Loop with a neutral midair pose. |
+| 6 | Land | Short foot contact and recovery. |
+| 7 | Hit Reaction | Quick recoil that works with the knockback and stun. |
+
+Import matching clips as Humanoid for UnityDummy. Enable **Loop Time** for Idle, Move, Sprint, and Fall. Keep Jump, Land, and Hit Reaction as one-shots. Use in-place clips so the character motor supplies world movement and turning.
+
+**UnityDummy Rest Pose** stores the Humanoid body height and rest pose. Unfilled states use it to keep the feet at the model's origin. When creating a clip inside Unity, duplicate this reference so the clip starts with grounded body keys.
+
+Both player rigs have a **Character Animation** component that sends these parameters to the model's Animator. Custom controllers can use whichever parameters they need. Keep **Apply Root Motion** off while Character Motor drives movement.
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `Speed` | Float | Horizontal speed in meters per second. |
+| `MovePlaybackSpeed` | Float | Speed multiplier for the Move clip. |
+| `Grounded` | Bool | The motor has ground contact. |
+| `Rising` | Bool | The motor is moving upward from a jump or push. |
+| `AirTime` | Float | Seconds since the last ground contact. |
+| `Sprinting` | Bool | The player requested sprint movement. |
+| `Stunned` | Bool | Hit stun is active. |
+
+In the kit's **Move Animation** settings, **Move Reference Speed** and **Move Playback At Reference Speed** calibrate the gait. The default Move loop plays at 3.4× when the player moves at 8 m/s and 1.7× at 4 m/s. For a custom Animator Controller, set the Move state's base speed to 1 and select `MovePlaybackSpeed` as its speed multiplier.
 
 The orbit camera hides the model's renderers at close range. The model hierarchy remains active for animation and attached components.
 

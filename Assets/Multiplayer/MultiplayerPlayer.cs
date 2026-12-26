@@ -32,7 +32,9 @@ namespace ReadyOrNot.Multiplayer
         }
 
         private readonly NetworkVariable<CombatSnapshot> combatSnapshot = new();
+        private readonly NetworkVariable<CharacterAnimationMotion> animationMotion = new();
         private CharacterInstance character;
+        private CharacterAnimation animationDriver;
         private CharacterInput input;
         private CharacterMotor motor;
         private CharacterController body;
@@ -52,6 +54,7 @@ namespace ReadyOrNot.Multiplayer
         private void Awake()
         {
             character = GetComponent<CharacterInstance>();
+            animationDriver = GetComponent<CharacterAnimation>();
             input = GetComponent<CharacterInput>();
             motor = GetComponent<CharacterMotor>();
             body = GetComponent<CharacterController>();
@@ -62,11 +65,13 @@ namespace ReadyOrNot.Multiplayer
             body.enabled = IsServer;
             TintModel();
             if (IsServer)
-                PublishCombat();
+                PublishState();
             else
             {
                 combatSnapshot.OnValueChanged += ReceiveCombat;
                 ReceiveCombat(default, combatSnapshot.Value);
+                animationMotion.OnValueChanged += ReceiveMotion;
+                ReceiveMotion(default, animationMotion.Value);
             }
 
             if (IsOwner)
@@ -89,6 +94,8 @@ namespace ReadyOrNot.Multiplayer
             if (ticks != null)
                 ticks.Tick -= OnNetworkTick;
             combatSnapshot.OnValueChanged -= ReceiveCombat;
+            animationMotion.OnValueChanged -= ReceiveMotion;
+            animationDriver?.SetRemoteMotion(null);
             input.MovementSampled -= SampleInput;
             input.InteractPressed -= RequestDoor;
             input.RemoteControlsLocked = false;
@@ -98,8 +105,11 @@ namespace ReadyOrNot.Multiplayer
             character.Combat?.ExitCombat();
         }
 
-        private void PublishCombat()
+        private void PublishState()
         {
+            if (animationDriver != null)
+                animationMotion.Value = animationDriver.CaptureMotion();
+
             var combat = character.Combat;
             if (combat == null)
                 return;
@@ -114,6 +124,9 @@ namespace ReadyOrNot.Multiplayer
                 ControlsLocked = motor.ControlsLocked
             };
         }
+
+        private void ReceiveMotion(CharacterAnimationMotion previous, CharacterAnimationMotion current) =>
+            animationDriver?.SetRemoteMotion(current);
 
         private void ReceiveCombat(CombatSnapshot previous, CombatSnapshot current)
         {
@@ -134,9 +147,19 @@ namespace ReadyOrNot.Multiplayer
             Color tint = PlayerColors[OwnerClientId % (ulong)PlayerColors.Length];
             foreach (var modelRenderer in character.Model.GetComponentsInChildren<Renderer>(true))
             {
-                modelRenderer.GetPropertyBlock(properties);
-                properties.SetColor(BaseColor, tint);
-                modelRenderer.SetPropertyBlock(properties);
+                var materials = modelRenderer.sharedMaterials;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    var material = materials[i];
+                    if (material == null || !material.HasProperty(BaseColor))
+                        continue;
+
+                    modelRenderer.GetPropertyBlock(properties, i);
+                    if (properties.isEmpty)
+                        modelRenderer.GetPropertyBlock(properties);
+                    properties.SetColor(BaseColor, material.GetColor(BaseColor) * tint);
+                    modelRenderer.SetPropertyBlock(properties, i);
+                }
             }
         }
 
@@ -167,7 +190,7 @@ namespace ReadyOrNot.Multiplayer
                 motor.Simulate(fresh ? serverMove : Vector2.zero, serverYaw,
                     fresh && serverSprint, serverJump, 1f / NetworkManager.NetworkConfig.TickRate);
                 serverJump = false;
-                PublishCombat();
+                PublishState();
             }
         }
 

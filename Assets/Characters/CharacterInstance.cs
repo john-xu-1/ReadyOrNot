@@ -34,6 +34,9 @@ namespace ReadyOrNot.Characters
             Combat = new CharacterCombatStats(kit.BaseStats);
             Model = Instantiate(kit.ModelPrefab, modelMount, false);
             Animator = Model.GetComponentInChildren<Animator>(true);
+            if (Animator != null && kit.AnimatorController != null)
+                Animator.runtimeAnimatorController = kit.AnimatorController;
+
             modelRenderers = Model.GetComponentsInChildren<Renderer>(true);
             previousRenderingStates = new bool[modelRenderers.Length];
         }

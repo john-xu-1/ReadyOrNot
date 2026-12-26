@@ -31,7 +31,19 @@ namespace ReadyOrNot.Characters
         [Tooltip("Starting values for each encounter, authored on this asset and read-only to gameplay code.")]
         [SerializeField] private CharacterStats baseStats = new CharacterStats(10, 100, 5);
 
+        [Tooltip("Optional controller for this character kit. If empty, use the controller on the model's Animator.")]
+        [SerializeField] private RuntimeAnimatorController animatorController;
+
+        [Header("Move Animation")]
+        [Tooltip("Movement speed in meters per second used to calibrate the Move clip's cadence.")]
+        [SerializeField, Min(0.01f)] private float moveReferenceSpeed = 8f;
+        [Tooltip("Playback multiplier at the reference speed. Playback scales proportionally with actual movement speed.")]
+        [SerializeField, Min(0f)] private float movePlaybackAtReferenceSpeed = 3.4f;
+
         public GameObject ModelPrefab => modelPrefab;
         public CharacterStats BaseStats => baseStats;
+        public RuntimeAnimatorController AnimatorController => animatorController;
+        public float MoveReferenceSpeed => moveReferenceSpeed;
+        public float MovePlaybackAtReferenceSpeed => movePlaybackAtReferenceSpeed;
     }
 }
