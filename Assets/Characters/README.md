@@ -20,4 +20,4 @@ The orbit camera hides the model's renderers at close range. The model hierarchy
 - Use `ApplyDamage` for resolved HP loss and `Heal` to restore HP. Increasing maximum HP leaves current HP at its existing value. Lowering maximum HP clamps current HP.
 - `Changed` lets animation or UI components react to combat state, stats, or HP. `ExitCombat()` clears modifiers and restores base stats and full HP. Calls that change stats or HP apply only during combat.
 
-Combat stats are local to each instance. The multiplayer rig uses the kit for its model and initial stats. Future networked combat can drive the same API from the server and replicate the results.
+Combat stats belong to each character instance. The multiplayer host runs combat and syncs effective stats, HP, and hit stun to guests. Put new multiplayer combat rules on the host so each player sees the same result.

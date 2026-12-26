@@ -91,6 +91,19 @@ namespace ReadyOrNot.Characters
             return applied;
         }
 
+        internal void ApplyNetworkState(bool inCombat, CharacterStats stats, int health)
+        {
+            if (IsInCombat == inCombat && CurrentHealth == health &&
+                CurrentStats.Attack == stats.Attack && CurrentStats.MaxHealth == stats.MaxHealth &&
+                CurrentStats.Defense == stats.Defense)
+                return;
+
+            IsInCombat = inCombat;
+            CurrentStats = stats;
+            CurrentHealth = Math.Clamp(health, 0, stats.MaxHealth);
+            Changed?.Invoke();
+        }
+
         private void RefreshStats()
         {
             long attack = BaseStats.Attack;

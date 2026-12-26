@@ -21,6 +21,17 @@ namespace ReadyOrNot.Multiplayer
 
         [SerializeField] private GameObject playerCamera;
 
+        internal struct CombatSnapshot : INetworkSerializeByMemcpy
+        {
+            public int Attack;
+            public int MaxHealth;
+            public int Defense;
+            public int Health;
+            public bool InCombat;
+            public bool ControlsLocked;
+        }
+
+        private readonly NetworkVariable<CombatSnapshot> combatSnapshot = new();
         private CharacterInstance character;
         private CharacterInput input;
         private CharacterMotor motor;
@@ -50,6 +61,13 @@ namespace ReadyOrNot.Multiplayer
         {
             body.enabled = IsServer;
             TintModel();
+            if (IsServer)
+                PublishCombat();
+            else
+            {
+                combatSnapshot.OnValueChanged += ReceiveCombat;
+                ReceiveCombat(default, combatSnapshot.Value);
+            }
 
             if (IsOwner)
             {
@@ -70,12 +88,41 @@ namespace ReadyOrNot.Multiplayer
         {
             if (ticks != null)
                 ticks.Tick -= OnNetworkTick;
+            combatSnapshot.OnValueChanged -= ReceiveCombat;
             input.MovementSampled -= SampleInput;
             input.InteractPressed -= RequestDoor;
+            input.RemoteControlsLocked = false;
             input.enabled = false;
             playerCamera.SetActive(false);
             body.enabled = false;
             character.Combat?.ExitCombat();
+        }
+
+        private void PublishCombat()
+        {
+            var combat = character.Combat;
+            if (combat == null)
+                return;
+
+            combatSnapshot.Value = new CombatSnapshot
+            {
+                Attack = combat.CurrentStats.Attack,
+                MaxHealth = combat.CurrentStats.MaxHealth,
+                Defense = combat.CurrentStats.Defense,
+                Health = combat.CurrentHealth,
+                InCombat = combat.IsInCombat,
+                ControlsLocked = motor.ControlsLocked
+            };
+        }
+
+        private void ReceiveCombat(CombatSnapshot previous, CombatSnapshot current)
+        {
+            input.RemoteControlsLocked = current.ControlsLocked;
+            if (current.MaxHealth > 0)
+            {
+                var stats = new CharacterStats(current.Attack, current.MaxHealth, current.Defense);
+                character.Combat?.ApplyNetworkState(current.InCombat, stats, current.Health);
+            }
         }
 
         private void TintModel()
@@ -106,9 +153,10 @@ namespace ReadyOrNot.Multiplayer
             if (IsOwner)
             {
                 // Send the latest held input, even when it is zero. Jump presses use a reliable RPC.
-                SubmitMoveRpc(++moveSequence, input.enabled ? localMove : Vector2.zero,
-                    localYaw, input.enabled && localSprint);
-                if (localJump && input.enabled)
+                bool canControl = input.enabled && !input.ControlsLocked;
+                SubmitMoveRpc(++moveSequence, canControl ? localMove : Vector2.zero,
+                    localYaw, canControl && localSprint);
+                if (localJump && canControl)
                     JumpRpc();
                 localJump = false;
             }
@@ -119,6 +167,7 @@ namespace ReadyOrNot.Multiplayer
                 motor.Simulate(fresh ? serverMove : Vector2.zero, serverYaw,
                     fresh && serverSprint, serverJump, 1f / NetworkManager.NetworkConfig.TickRate);
                 serverJump = false;
+                PublishCombat();
             }
         }
 
@@ -137,7 +186,11 @@ namespace ReadyOrNot.Multiplayer
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void JumpRpc() => serverJump = true;
+        private void JumpRpc()
+        {
+            if (!motor.ControlsLocked)
+                serverJump = true;
+        }
 
         private void RequestDoor()
         {
@@ -149,7 +202,8 @@ namespace ReadyOrNot.Multiplayer
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void OpenDoorRpc(NetworkObjectReference doorReference)
         {
-            if (doorReference.TryGet(out var target) && target.TryGetComponent(out MultiplayerDoor door))
+            if (!motor.ControlsLocked && doorReference.TryGet(out var target) &&
+                target.TryGetComponent(out MultiplayerDoor door))
                 door.TryOpen(transform.position);
         }
     }

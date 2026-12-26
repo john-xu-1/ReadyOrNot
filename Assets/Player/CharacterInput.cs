@@ -40,6 +40,9 @@ namespace ReadyOrNot.Player
         public event Action<Vector2, float, bool, bool> MovementSampled;
         public event Action InteractPressed;
 
+        internal bool RemoteControlsLocked { get; set; }
+        public bool ControlsLocked => RemoteControlsLocked || motor.ControlsLocked;
+
         private void Awake()
         {
             motor = GetComponent<CharacterMotor>();
@@ -99,24 +102,32 @@ namespace ReadyOrNot.Player
             }
 
             float deltaTime = Time.deltaTime;
-            bool pointerLook = look.activeControl?.device is Pointer;
-            Vector2 lookInput = look.ReadValue<Vector2>();
-            if (pointerLook && lockCursor && (Cursor.lockState != CursorLockMode.Locked || recaptured))
-                lookInput = Vector2.zero;
-            float lookScale = pointerLook ? mouseSensitivity : stickSensitivity * deltaTime;
-            lookInput.y *= invertVerticalLook ? 1f : -1f;
-            orbitCamera.AddLook(lookInput * lookScale);
+            bool canControl = !ControlsLocked;
+            if (canControl)
+                UpdateLook(deltaTime, recaptured);
 
-            Vector2 movement = move.ReadValue<Vector2>();
-            bool sprintHeld = sprint.IsPressed();
-            bool jumpPressed = jump.WasPressedThisFrame();
+            Vector2 movement = canControl ? move.ReadValue<Vector2>() : Vector2.zero;
+            bool sprintHeld = canControl && sprint.IsPressed();
+            bool jumpPressed = canControl && jump.WasPressedThisFrame();
             if (MovementSampled != null)
                 MovementSampled.Invoke(movement, orbitCamera.Yaw, sprintHeld, jumpPressed);
             else
                 motor.Simulate(movement, orbitCamera.Yaw, sprintHeld, jumpPressed, deltaTime);
 
-            if (interact?.WasPressedThisFrame() == true)
+            if (canControl && interact?.WasPressedThisFrame() == true)
                 InteractPressed?.Invoke();
+        }
+
+        private void UpdateLook(float deltaTime, bool recaptured)
+        {
+            bool pointerLook = look.activeControl?.device is Pointer;
+            if (pointerLook && lockCursor && (Cursor.lockState != CursorLockMode.Locked || recaptured))
+                return;
+
+            Vector2 lookInput = look.ReadValue<Vector2>();
+            float lookScale = pointerLook ? mouseSensitivity : stickSensitivity * deltaTime;
+            lookInput.y *= invertVerticalLook ? 1f : -1f;
+            orbitCamera.AddLook(lookInput * lookScale);
         }
 
         private void CaptureCursor()

@@ -48,18 +48,47 @@ namespace ReadyOrNot.Player
         private float verticalSpeed;
         private float coyoteRemaining;
         private float jumpRemaining;
+        private Vector3 knockbackVelocity;
+        private float knockbackDuration;
+        private float knockbackRemaining;
+        private float controlLockRemaining;
 
         public bool IsGrounded { get; private set; }
         public Vector3 GroundNormal { get; private set; } = Vector3.up;
         public Vector3 Velocity { get; private set; }
+        public bool ControlsLocked => controlLockRemaining > 0f;
 
         private void Awake() => body = GetComponent<CharacterController>();
+
+        /// <summary>Push horizontally with an optional upward hop and suppress movement input during hit stun.</summary>
+        public void ApplyKnockback(Vector3 direction, float distance, float duration, float stunDuration,
+            float liftHeight = 0f)
+        {
+            direction.y = 0f;
+            knockbackDuration = Mathf.Max(0.01f, duration);
+            knockbackRemaining = knockbackDuration;
+            knockbackVelocity = direction.normalized * (2f * Mathf.Max(0f, distance) / knockbackDuration);
+            if (liftHeight > 0f)
+                verticalSpeed = Mathf.Max(verticalSpeed, Mathf.Sqrt(2f * gravity * liftHeight));
+
+            controlLockRemaining = Mathf.Max(controlLockRemaining, stunDuration);
+            planarVelocity = Vector3.zero;
+            jumpRemaining = 0f;
+            coyoteRemaining = 0f;
+        }
 
         /// <summary>Advance the motor once per frame with camera-relative movement and a one-frame jump press.</summary>
         public void Simulate(Vector2 move, float viewYaw, bool sprint, bool jumpPressed, float deltaTime)
         {
             if (deltaTime <= 0f || !isActiveAndEnabled || !body.enabled)
                 return;
+
+            if (ControlsLocked)
+            {
+                move = Vector2.zero;
+                jumpPressed = false;
+                controlLockRemaining = Mathf.Max(0f, controlLockRemaining - deltaTime);
+            }
 
             Vector3 start = transform.position;
             // PhysX can leave the capsule a skin-width above a supporting surface.
@@ -86,6 +115,15 @@ namespace ReadyOrNot.Player
             }
 
             Vector3 movement = planarVelocity * deltaTime;
+            if (knockbackRemaining > 0f)
+            {
+                // Integrate the decaying push so its distance is independent of the simulation step.
+                float step = Mathf.Min(knockbackRemaining, deltaTime);
+                float end = knockbackRemaining - step;
+                movement += knockbackVelocity * (step * (knockbackRemaining + end) / (2f * knockbackDuration));
+                knockbackRemaining = end;
+            }
+
             float verticalDisplacement;
             if (startedGrounded && !jumped)
             {
