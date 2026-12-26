@@ -63,6 +63,7 @@ namespace ReadyOrNot.Multiplayer
         public override void OnNetworkSpawn()
         {
             body.enabled = IsServer;
+            animationDriver?.SetAttackNetworkClock(NetworkManager);
             TintModel();
             if (IsServer)
                 PublishState();
@@ -79,6 +80,7 @@ namespace ReadyOrNot.Multiplayer
                 playerCamera.SetActive(true);
                 input.MovementSampled += SampleInput;
                 input.InteractPressed += RequestDoor;
+                input.NormalAttackPressed += RequestNormalAttack;
                 input.enabled = true;
             }
 
@@ -96,8 +98,10 @@ namespace ReadyOrNot.Multiplayer
             combatSnapshot.OnValueChanged -= ReceiveCombat;
             animationMotion.OnValueChanged -= ReceiveMotion;
             animationDriver?.SetRemoteMotion(null);
+            animationDriver?.SetAttackNetworkClock(null);
             input.MovementSampled -= SampleInput;
             input.InteractPressed -= RequestDoor;
+            input.NormalAttackPressed -= RequestNormalAttack;
             input.RemoteControlsLocked = false;
             input.enabled = false;
             playerCamera.SetActive(false);
@@ -214,6 +218,11 @@ namespace ReadyOrNot.Multiplayer
             if (!motor.ControlsLocked)
                 serverJump = true;
         }
+
+        private void RequestNormalAttack() => NormalAttackRpc();
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void NormalAttackRpc() => animationDriver?.QueueNormalAttack();
 
         private void RequestDoor()
         {

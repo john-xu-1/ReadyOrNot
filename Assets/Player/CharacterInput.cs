@@ -9,7 +9,7 @@ namespace ReadyOrNot.Player
     public sealed class CharacterInput : MonoBehaviour
     {
         [Header("Input")]
-        [Tooltip("Input Actions asset with Move (Vector2), Look (Vector2), Jump, and Sprint actions.")]
+        [Tooltip("Input Actions asset with Move (Vector2), Look (Vector2), Jump, Sprint, and optional Attack and Interact actions.")]
         [SerializeField] private InputActionAsset inputActions;
         [Tooltip("Action map containing the movement and look bindings.")]
         [SerializeField] private string actionMap = "Player";
@@ -26,12 +26,14 @@ namespace ReadyOrNot.Player
         [SerializeField] private bool lockCursor = true;
 
         private CharacterMotor motor;
+        private CharacterAnimation animationDriver;
         private InputActionAsset localActions;
         private InputActionMap map;
         private InputAction move;
         private InputAction look;
         private InputAction jump;
         private InputAction sprint;
+        private InputAction attack;
         private InputAction interact;
         private bool cursorCaptured;
         private CursorLockMode previousLockMode;
@@ -39,6 +41,7 @@ namespace ReadyOrNot.Player
 
         public event Action<Vector2, float, bool, bool> MovementSampled;
         public event Action InteractPressed;
+        public event Action NormalAttackPressed;
 
         internal bool RemoteControlsLocked { get; set; }
         public bool ControlsLocked => RemoteControlsLocked || motor.ControlsLocked;
@@ -46,6 +49,7 @@ namespace ReadyOrNot.Player
         private void Awake()
         {
             motor = GetComponent<CharacterMotor>();
+            animationDriver = GetComponent<CharacterAnimation>();
             if (inputActions != null)
             {
                 localActions = Instantiate(inputActions);
@@ -54,6 +58,7 @@ namespace ReadyOrNot.Player
                 look = map?.FindAction("Look");
                 jump = map?.FindAction("Jump");
                 sprint = map?.FindAction("Sprint");
+                attack = map?.FindAction("Attack");
                 interact = map?.FindAction("Interact");
             }
 
@@ -116,6 +121,15 @@ namespace ReadyOrNot.Player
 
             if (canControl && interact?.WasPressedThisFrame() == true)
                 InteractPressed?.Invoke();
+
+            if (canControl && !recaptured && attack?.WasPressedThisFrame() == true &&
+                (!lockCursor || attack.activeControl?.device is not Mouse || Cursor.lockState == CursorLockMode.Locked))
+            {
+                if (NormalAttackPressed != null)
+                    NormalAttackPressed.Invoke();
+                else
+                    animationDriver?.QueueNormalAttack();
+            }
         }
 
         private void UpdateLook(float deltaTime, bool recaptured)

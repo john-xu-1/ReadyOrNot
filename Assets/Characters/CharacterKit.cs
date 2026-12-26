@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ReadyOrNot.Characters
@@ -22,6 +23,17 @@ namespace ReadyOrNot.Characters
         }
     }
 
+    [Serializable]
+    public sealed class NormalAttackStep
+    {
+        [SerializeField] private AnimationClip clip;
+        [Tooltip("Fraction of the clip that must play before a queued attack can start. 1 plays the full clip.")]
+        [SerializeField, Range(0f, 1f)] private float exitTime = 0.65f;
+
+        public AnimationClip Clip => clip;
+        public float ExitTime => Mathf.Clamp01(exitTime);
+    }
+
     [CreateAssetMenu(fileName = "New Character Kit", menuName = "Characters/Character Kit")]
     public sealed class CharacterKit : ScriptableObject
     {
@@ -40,10 +52,15 @@ namespace ReadyOrNot.Characters
         [Tooltip("Playback multiplier at the reference speed. Playback scales proportionally with actual movement speed.")]
         [SerializeField, Min(0f)] private float movePlaybackAtReferenceSpeed = 3.4f;
 
+        [Header("Normal Attacks")]
+        [Tooltip("Clips play in list order and wrap to the first clip. Empty slots are skipped.")]
+        [SerializeField] private NormalAttackStep[] normalAttacks = { new(), new(), new() };
+
         public GameObject ModelPrefab => modelPrefab;
         public CharacterStats BaseStats => baseStats;
         public RuntimeAnimatorController AnimatorController => animatorController;
         public float MoveReferenceSpeed => moveReferenceSpeed;
         public float MovePlaybackAtReferenceSpeed => movePlaybackAtReferenceSpeed;
+        public IReadOnlyList<NormalAttackStep> NormalAttacks => normalAttacks;
     }
 }

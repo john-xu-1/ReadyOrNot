@@ -20,3 +20,10 @@ MonoBehaviour:
   animatorController: {fileID: 9100000, guid: 8802b751fec154bebbd88e3fed06a474, type: 2}
   moveReferenceSpeed: 8
   movePlaybackAtReferenceSpeed: 3.4
+  normalAttacks:
+  - clip: {fileID: -343209344797906894, guid: 7206c032990454be7984a5726083abd2, type: 3}
+    exitTime: 0.5584416
+  - clip: {fileID: -343209344797906894, guid: 4e89405b7c39a4da9b1d515d019e298e, type: 3}
+    exitTime: 0.33333334
+  - clip: {fileID: -343209344797906894, guid: 9fc29d21f76b74642ad75eaae989c965, type: 3}
+    exitTime: 0.41935483
