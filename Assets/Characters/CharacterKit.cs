@@ -19,6 +19,8 @@ namespace ReadyOrNot.Characters
     {
         [Tooltip("Model prefab mounted at the character's feet. Its hierarchy can include an Animator and attachment points.")]
         [SerializeField] private GameObject modelPrefab;
+        [Tooltip("Shared locomotion settings for models with compatible rigs.")]
+        [SerializeField] private CharacterModelType modelType;
 
         [Tooltip("Starting values for each encounter, authored on this asset and read-only to gameplay code.")]
         [SerializeField] private CharacterStats baseStats = new CharacterStats(10, 100, 5);
@@ -26,24 +28,27 @@ namespace ReadyOrNot.Characters
         [Header("Abilities")]
         [SerializeField] private CharacterAbility basicAttack;
         [SerializeField] private AbilityBinding[] additionalAbilities;
+        [Tooltip("Optional model transform from which aimed attacks originate.")]
+        [SerializeField] private string attackOriginName;
         [Tooltip("Face the camera heading while aiming and turn toward the shot when firing from the hip.")]
         [SerializeField] private bool turnToAim;
 
-        [Tooltip("Optional controller for this character kit. If empty, use the controller on the model's Animator.")]
-        [SerializeField] private RuntimeAnimatorController animatorController;
-
-        [Header("Move Animation")]
-        [Tooltip("Movement speed in meters per second used to calibrate the Move clip's cadence.")]
-        [SerializeField, Min(0.01f)] private float moveReferenceSpeed = 8f;
-        [Tooltip("Playback multiplier at the reference speed. Playback scales proportionally with actual movement speed.")]
-        [SerializeField, Min(0f)] private float movePlaybackAtReferenceSpeed = 3.4f;
+        // Preserve locomotion settings for kits authored before model types.
+        [SerializeField, HideInInspector] private RuntimeAnimatorController animatorController;
+        [SerializeField, HideInInspector] private float moveReferenceSpeed = 8f;
+        [SerializeField, HideInInspector] private float movePlaybackAtReferenceSpeed = 3.4f;
 
         public GameObject ModelPrefab => modelPrefab;
+        public CharacterModelType ModelType => modelType;
         public CharacterStats BaseStats => baseStats;
+        public string AttackOriginName => attackOriginName;
         public bool TurnToAim => turnToAim;
-        public RuntimeAnimatorController AnimatorController => animatorController;
-        public float MoveReferenceSpeed => moveReferenceSpeed;
-        public float MovePlaybackAtReferenceSpeed => movePlaybackAtReferenceSpeed;
+        public RuntimeAnimatorController AnimatorController =>
+            modelType != null ? modelType.LocomotionController : animatorController;
+        public float MoveReferenceSpeed =>
+            modelType != null ? modelType.MoveReferenceSpeed : moveReferenceSpeed;
+        public float MovePlaybackAtReferenceSpeed =>
+            modelType != null ? modelType.MovePlaybackAtReferenceSpeed : movePlaybackAtReferenceSpeed;
 
         public CharacterAbility GetAbility(string action)
         {

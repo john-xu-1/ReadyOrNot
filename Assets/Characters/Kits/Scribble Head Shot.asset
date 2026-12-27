@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8c114085193a44b528664dc938c57644, type: 3}
+  m_Name: Scribble Head Shot
+  m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.ProjectileAttack
+  cooldown: 0.5
+  scaling:
+    stat: Attack
+    percent: 110
+  baseDamageMultiplier: 1
+  projectilePrefab: {fileID: 8166379888362840024, guid: ad19af78849a44a689f1173f87ac7f87, type: 3}
+  speed: 20
+  lifetime: 20
+  hitReaction:
+    distance: 2
+    duration: 0.22
+    stun: 0.35
+    lift: 0.16

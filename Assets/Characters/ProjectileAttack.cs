@@ -16,7 +16,7 @@ namespace ReadyOrNot.Characters
                 return false;
 
             Combatant source = context.Source;
-            CombatProjectile projectile = Instantiate(projectilePrefab, source.HitCenter,
+            CombatProjectile projectile = Instantiate(projectilePrefab, source.AttackOrigin,
                 Quaternion.LookRotation(context.Direction));
             projectile.Launch(CreateDamage(context), speed, lifetime, hitReaction);
             if (source.IsSpawned)

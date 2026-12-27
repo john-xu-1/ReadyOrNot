@@ -3,9 +3,14 @@ guid: b0ceec299bb6949b695852c60e51fd54
 ModelImporter:
   serializedVersion: 24200
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Scribble Black
+    second: {fileID: 2100000, guid: b7142146a3e0446dc9393beb86f9aaa9, type: 2}
   materials:
-    materialImportMode: 0
+    materialImportMode: 1
     materialName: 0
     materialSearch: 1
     materialLocation: 1

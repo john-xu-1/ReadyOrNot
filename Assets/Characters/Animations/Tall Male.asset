@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 080d29e284e414bbba3c25dc3f3a5a8a, type: 3}
+  m_Name: Tall Male
+  m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.CharacterModelType
+  locomotionController: {fileID: 9100000, guid: 8802b751fec154bebbd88e3fed06a474, type: 2}
+  moveReferenceSpeed: 8
+  movePlaybackAtReferenceSpeed: 3.4

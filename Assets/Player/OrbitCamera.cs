@@ -9,6 +9,8 @@ namespace ReadyOrNot.Player
     [RequireComponent(typeof(Camera))]
     public sealed class OrbitCamera : MonoBehaviour
     {
+        private const float HipFireReticleAlpha = 0.8f;
+
         [Header("Follow")]
         [Tooltip("Character root. The orbit pivot is measured up from its world position.")]
         [SerializeField] private Transform target;
@@ -54,6 +56,7 @@ namespace ReadyOrNot.Player
         private float normalFov;
         private float aimBlend;
         private bool aiming;
+        private bool reticleVisible;
         private bool placed;
         private bool visualHidden;
 
@@ -86,6 +89,13 @@ namespace ReadyOrNot.Player
 
         public void SetAiming(bool value) => aiming = value;
 
+        public void SetReticleVisible(bool value)
+        {
+            reticleVisible = value;
+            if (aimReticle != null && !value)
+                aimReticle.alpha = 0f;
+        }
+
         /// <summary>Apply yaw and pitch deltas in degrees. The input source owns sensitivity and inversion.</summary>
         public void AddLook(Vector2 degrees)
         {
@@ -102,7 +112,7 @@ namespace ReadyOrNot.Player
             float zoom = Mathf.SmoothStep(0f, 1f, aimBlend);
             view.fieldOfView = Mathf.Lerp(normalFov, normalFov * aimFovScale, zoom);
             if (aimReticle != null)
-                aimReticle.alpha = zoom;
+                aimReticle.alpha = reticleVisible ? Mathf.Lerp(HipFireReticleAlpha, 1f, zoom) : 0f;
 
             Quaternion rotation = Quaternion.Euler(pitch, Yaw, 0f);
             Vector3 pivot = target.position + Vector3.up * pivotHeight;

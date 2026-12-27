@@ -57,6 +57,9 @@ namespace ReadyOrNot.Characters
         public bool ControlsLocked => !IsAlive || (IsSpawned && !IsServer ? snapshot.Value.Stunned : motor.ControlsLocked);
         public bool HasCombatAuthority => IsSpawned ? IsServer : Unity.Netcode.NetworkManager.Singleton?.IsListening != true;
         public Vector3 HitCenter => transform.TransformPoint(body.center);
+        public Vector3 AttackOrigin => character != null && character.AttackOrigin != null
+            ? character.AttackOrigin.position
+            : HitCenter;
 
         public event Action<AbilityContext> BasicAttackPerformed;
         public event Action<AbilityContext> AbilityPerformed;

@@ -18,6 +18,7 @@ namespace ReadyOrNot.Characters
         public CharacterKit Kit => kit;
         public GameObject Model { get; private set; }
         public Animator Animator { get; private set; }
+        public Transform AttackOrigin { get; private set; }
 
         private void Awake()
         {
@@ -31,8 +32,20 @@ namespace ReadyOrNot.Characters
 
             Model = Instantiate(kit.ModelPrefab, modelMount, false);
             Animator = Model.GetComponentInChildren<Animator>(true);
-            if (Animator != null && kit.AnimatorController != null)
-                Animator.runtimeAnimatorController = kit.AnimatorController;
+            if (Animator != null)
+            {
+                // The motor owns displacement. Shared clips only pose the model at its mount.
+                if (kit.ModelType != null)
+                    Animator.applyRootMotion = false;
+                if (kit.AnimatorController != null)
+                    Animator.runtimeAnimatorController = kit.AnimatorController;
+            }
+
+            if (!string.IsNullOrEmpty(kit.AttackOriginName))
+            {
+                AttackOrigin = Array.Find(Model.GetComponentsInChildren<Transform>(true),
+                    socket => socket.name == kit.AttackOriginName);
+            }
 
             modelRenderers = Model.GetComponentsInChildren<Renderer>(true);
             previousRenderingStates = new bool[modelRenderers.Length];

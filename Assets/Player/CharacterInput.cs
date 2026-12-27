@@ -76,6 +76,8 @@ namespace ReadyOrNot.Player
         private void OnEnable()
         {
             map?.Enable();
+            if (orbitCamera != null)
+                orbitCamera.SetReticleVisible(true);
             if (lockCursor && Application.isFocused)
                 CaptureCursor();
         }
@@ -84,7 +86,10 @@ namespace ReadyOrNot.Player
         {
             queuedAbilities.Clear();
             if (orbitCamera != null)
+            {
                 orbitCamera.SetAiming(false);
+                orbitCamera.SetReticleVisible(false);
+            }
             map?.Disable();
             ReleaseCursor();
         }
@@ -182,7 +187,7 @@ namespace ReadyOrNot.Player
                     distance = hit.distance;
             }
 
-            Vector3 offset = ray.GetPoint(distance) - combatant.HitCenter;
+            Vector3 offset = ray.GetPoint(distance) - combatant.AttackOrigin;
             return Vector3.Dot(offset, ray.direction) > 0.01f ? offset.normalized : ray.direction;
         }
 
