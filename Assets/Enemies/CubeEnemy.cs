@@ -1,3 +1,4 @@
+using ReadyOrNot.Characters;
 using ReadyOrNot.Player;
 using Unity.Netcode;
 using UnityEngine;
@@ -5,7 +6,7 @@ using UnityEngine;
 namespace ReadyOrNot.Enemies
 {
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(CharacterMotor))]
+    [RequireComponent(typeof(CharacterMotor), typeof(Combatant))]
     public sealed class CubeEnemy : NetworkBehaviour
     {
         [Header("Targeting")]
@@ -14,58 +15,26 @@ namespace ReadyOrNot.Enemies
         [Tooltip("Place the highest-priority rule first. If the rules tie, the closest player wins.")]
         [SerializeField] private EnemyTargetRule[] targetRules;
 
-        [Header("Attack")]
-        [Tooltip("Maximum distance in meters for a hit. The red gizmo shows this range.")]
-        [SerializeField, Min(0.1f)] private float attackRange = 1.45f;
-        [Tooltip("HP taken by each hit.")]
-        [SerializeField, Min(1)] private int damagePerHit = 12;
-        [Tooltip("Minimum seconds between successful hits, even when switching targets.")]
-        [SerializeField, Min(0.1f)] private float attackCooldown = 2.5f;
-        [Tooltip("Solid layers that can block a hit.")]
-        [SerializeField] private LayerMask attackObstructions = Physics.DefaultRaycastLayers;
-
-        [Header("Hit Reaction")]
-        [Tooltip("How far the hit pushes a player horizontally in open space, in meters.")]
-        [SerializeField, Min(0f)] private float knockbackDistance = 1.6f;
-        [Tooltip("How high the hit lifts a grounded player in open space, in meters. Set to zero for a horizontal push.")]
-        [SerializeField, Min(0f)] private float knockbackLiftHeight = 0.22f;
-        [Tooltip("How long the push lasts, in seconds.")]
-        [SerializeField, Min(0.01f)] private float knockbackDuration = 0.22f;
-        [Tooltip("How long movement, camera look, jump, and interaction are disabled, in seconds.")]
-        [SerializeField, Min(0f)] private float stunDuration = 1f;
-
         private CharacterMotor motor;
-        private CharacterController body;
-        private double nextAttackTime;
+        private Combatant combatant;
 
-        public PlayerCombatant Target { get; private set; }
+        public Combatant Target { get; private set; }
 
         private void Awake()
         {
             motor = GetComponent<CharacterMotor>();
-            body = GetComponent<CharacterController>();
+            combatant = GetComponent<Combatant>();
         }
 
-        public override void OnNetworkSpawn() => body.enabled = IsServer;
-
-        public override void OnNetworkDespawn()
-        {
-            Target = null;
-            nextAttackTime = 0;
-            body.enabled = true;
-        }
+        public override void OnNetworkDespawn() => Target = null;
 
         private void Update()
         {
-            if (IsSpawned ? !IsServer : Unity.Netcode.NetworkManager.Singleton != null)
+            if (!combatant.HasCombatAuthority)
                 return;
 
-            Simulate(Time.deltaTime, Time.timeAsDouble);
-        }
-
-        private void Simulate(float deltaTime, double now)
-        {
-            Target = SelectTarget();
+            float deltaTime = Time.deltaTime;
+            Target = combatant.ControlsLocked ? null : SelectTarget();
             if (Target == null)
             {
                 motor.Simulate(Vector2.zero, 0f, false, false, deltaTime);
@@ -73,35 +42,27 @@ namespace ReadyOrNot.Enemies
             }
 
             Vector3 offset = Target.transform.position - transform.position;
-            bool inAttackRange = offset.sqrMagnitude <= attackRange * attackRange;
             offset.y = 0f;
             float yaw = Mathf.Atan2(offset.x, offset.z) * Mathf.Rad2Deg;
-
-            bool clearHit = inAttackRange && HasClearHit(Target);
-            Vector2 move = !clearHit && offset.sqrMagnitude > 0.0001f ? Vector2.up : Vector2.zero;
+            BasicAttack attack = combatant.Attack;
+            bool canReach = attack is MeleeAttack melee ? melee.CanReach(combatant, Target) : attack != null;
+            Vector2 move = !canReach && offset.sqrMagnitude > 0.0001f ? Vector2.up : Vector2.zero;
             motor.Simulate(move, yaw, false, false, deltaTime);
-            if (!clearHit || now < nextAttackTime ||
-                (Target.transform.position - transform.position).sqrMagnitude > attackRange * attackRange)
-                return;
-
-            Vector3 pushDirection = Target.transform.position - transform.position;
-            pushDirection.y = 0f;
-            if (pushDirection.sqrMagnitude < 0.0001f)
-                pushDirection = transform.forward;
-
-            if (Target.TakeHit(damagePerHit, pushDirection, knockbackDistance, knockbackDuration, stunDuration,
-                    knockbackLiftHeight))
-                nextAttackTime = now + attackCooldown;
+            if (canReach)
+            {
+                Vector3 direction = Target.HitCenter - combatant.HitCenter;
+                combatant.TryBasicAttack(direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.forward, Target);
+            }
         }
 
-        private PlayerCombatant SelectTarget()
+        private Combatant SelectTarget()
         {
-            PlayerCombatant best = null;
+            Combatant best = null;
             float bestDistance = float.PositiveInfinity;
             float rangeSquared = aggroRange * aggroRange;
-            foreach (PlayerCombatant candidate in PlayerCombatant.Active)
+            foreach (Combatant candidate in Combatant.Active)
             {
-                if (!candidate.CanReceiveHit)
+                if (!candidate.CanBeHitBy(combatant.Team))
                     continue;
 
                 float distance = (candidate.transform.position - transform.position).sqrMagnitude;
@@ -115,7 +76,7 @@ namespace ReadyOrNot.Enemies
             return best;
         }
 
-        private bool Prefers(PlayerCombatant candidate, PlayerCombatant current, float distance, float currentDistance)
+        private bool Prefers(Combatant candidate, Combatant current, float distance, float currentDistance)
         {
             if (targetRules != null)
             {
@@ -133,22 +94,16 @@ namespace ReadyOrNot.Enemies
             return distance < currentDistance;
         }
 
-        private bool HasClearHit(PlayerCombatant target)
-        {
-            Vector3 center = transform.TransformPoint(body.center);
-            return !Physics.Linecast(center, target.HitCenter, out RaycastHit hit,
-                       attackObstructions, QueryTriggerInteraction.Ignore) ||
-                   hit.transform.IsChildOf(target.transform);
-        }
-
-        private void OnValidate() => attackRange = Mathf.Min(attackRange, aggroRange);
-
         private void OnDrawGizmosSelected()
         {
             Gizmos.color = new Color(1f, 0.74f, 0.15f);
             Gizmos.DrawWireSphere(transform.position, aggroRange);
-            Gizmos.color = new Color(1f, 0.25f, 0.2f);
-            Gizmos.DrawWireSphere(transform.position, attackRange);
+            Combatant actor = GetComponent<Combatant>();
+            if (actor != null && actor.Attack is MeleeAttack melee)
+            {
+                Gizmos.color = new Color(1f, 0.25f, 0.2f);
+                Gizmos.DrawWireSphere(transform.position, melee.Range);
+            }
         }
     }
 }

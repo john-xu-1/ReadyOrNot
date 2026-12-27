@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace ReadyOrNot.Player
 {
+    [DefaultExecutionOrder(-10)]
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Camera))]
     public sealed class OrbitCamera : MonoBehaviour
@@ -12,15 +13,17 @@ namespace ReadyOrNot.Player
         [Tooltip("Character root. The orbit pivot is measured up from its world position.")]
         [SerializeField] private Transform target;
         [Tooltip("Height of the orbit pivot above the target, in meters.")]
-        [SerializeField, Min(0f)] private float pivotHeight = 1.45f;
+        [SerializeField, Min(0f)] private float pivotHeight = 1.5f;
         [Tooltip("Preferred distance behind the orbit pivot, in meters.")]
-        [SerializeField, Min(0.1f)] private float followDistance = 4f;
-        [Tooltip("Starting vertical angle. Positive angles look down at the target.")]
-        [SerializeField, Range(-85f, 85f)] private float startingPitch = 15f;
+        [SerializeField, Min(0.1f)] private float followDistance = 3.1f;
+        [Tooltip("Sideways offset in meters. Positive values place the camera over the right shoulder.")]
+        [SerializeField] private float shoulderOffset = 0.7f;
+        [Tooltip("Starting vertical angle. Positive angles look down.")]
+        [SerializeField, Range(-85f, 85f)] private float startingPitch = 6f;
 
         [Header("Look Limits")]
-        [SerializeField, Range(-85f, 85f)] private float minimumPitch = -35f;
-        [SerializeField, Range(-85f, 85f)] private float maximumPitch = 70f;
+        [SerializeField, Range(-85f, 85f)] private float minimumPitch = -60f;
+        [SerializeField, Range(-85f, 85f)] private float maximumPitch = 65f;
 
         [Header("Obstructions")]
         [Tooltip("Layers that can move the camera closer. Trigger colliders and the target hierarchy are ignored.")]
@@ -47,6 +50,7 @@ namespace ReadyOrNot.Player
 
         public float Yaw { get; private set; }
         public float CurrentDistance => currentDistance;
+        public Ray AimRay => view.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
 
         private void Awake()
         {
@@ -79,50 +83,53 @@ namespace ReadyOrNot.Player
 
             Quaternion rotation = Quaternion.Euler(pitch, Yaw, 0f);
             Vector3 pivot = target.position + Vector3.up * pivotHeight;
-            Vector3 back = rotation * Vector3.back;
+            Vector3 offset = rotation * new Vector3(shoulderOffset, 0f, -followDistance);
+            float preferredDistance = offset.magnitude;
+            Vector3 boomDirection = offset / preferredDistance;
             float nearHeight = view.nearClipPlane * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * 0.5f);
             float nearWidth = nearHeight * view.aspect;
             float radius = Mathf.Max(collisionRadius,
                 new Vector3(nearWidth, nearHeight, view.nearClipPlane).magnitude);
 
-            float clearDistance = FindClearDistance(pivot, back, radius, out float sweepStart);
+            // Sweep the full shoulder offset so walls bring the camera inward and toward the center together.
+            float clearDistance = FindClearDistance(pivot, boomDirection, radius, preferredDistance, out float sweepStart);
             // Retract immediately to avoid clipping. Ease out when an obstruction clears.
             currentDistance = placed
                 ? Mathf.Clamp(Mathf.MoveTowards(currentDistance, clearDistance, returnSpeed * Time.deltaTime),
                     sweepStart, clearDistance)
                 : clearDistance;
-            transform.SetPositionAndRotation(pivot + back * currentDistance, rotation);
+            transform.SetPositionAndRotation(pivot + boomDirection * currentDistance, rotation);
             placed = true;
             UpdateVisual(currentDistance < hideVisualDistance);
         }
 
-        private float FindClearDistance(Vector3 pivot, Vector3 back, float radius, out float sweepStart)
+        private float FindClearDistance(Vector3 pivot, Vector3 direction, float radius, float limit, out float sweepStart)
         {
             sweepStart = 0f;
-            float limit = followDistance;
             if (OverlapsWorld(pivot, radius))
             {
                 if (OverlapsWorld(pivot, 0.01f))
                     return 0f;
 
                 // Sweeps skip initial overlaps. Find a clear start without crossing a wall along the sight line.
-                limit = CastDistance(pivot, back, 0f, limit);
+                limit = CastDistance(pivot, direction, 0f, limit);
                 float step = radius * 0.5f;
                 int samples = Mathf.CeilToInt(limit / step);
                 for (int i = 1; i <= samples; i++)
                 {
                     float distance = Mathf.Min(i * step, limit);
-                    if (OverlapsWorld(pivot + back * distance, radius))
+                    Vector3 start = pivot + direction * distance;
+                    if (OverlapsWorld(start, radius))
                         continue;
 
                     sweepStart = distance;
-                    return distance + CastDistance(pivot + back * distance, back, radius, limit - distance);
+                    return distance + CastDistance(start, direction, radius, limit - distance);
                 }
 
                 return 0f;
             }
 
-            return CastDistance(pivot, back, radius, limit);
+            return CastDistance(pivot, direction, radius, limit);
         }
 
         private float CastDistance(Vector3 origin, Vector3 direction, float radius, float distance)

@@ -1,15 +1,16 @@
 using System;
+using ReadyOrNot.Characters;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace ReadyOrNot.Player
 {
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(CharacterMotor))]
+    [RequireComponent(typeof(CharacterMotor), typeof(Combatant))]
     public sealed class CharacterInput : MonoBehaviour
     {
         [Header("Input")]
-        [Tooltip("Input Actions asset with Move (Vector2), Look (Vector2), Jump, and Sprint actions.")]
+        [Tooltip("Input Actions asset with Move, Look, Jump, Sprint, and Attack actions.")]
         [SerializeField] private InputActionAsset inputActions;
         [Tooltip("Action map containing the movement and look bindings.")]
         [SerializeField] private string actionMap = "Player";
@@ -26,6 +27,7 @@ namespace ReadyOrNot.Player
         [SerializeField] private bool lockCursor = true;
 
         private CharacterMotor motor;
+        private Combatant combatant;
         private InputActionAsset localActions;
         private InputActionMap map;
         private InputAction move;
@@ -33,19 +35,22 @@ namespace ReadyOrNot.Player
         private InputAction jump;
         private InputAction sprint;
         private InputAction interact;
+        private InputAction attack;
+        private bool attackQueued;
         private bool cursorCaptured;
         private CursorLockMode previousLockMode;
         private bool previousCursorVisibility;
 
         public event Action<Vector2, float, bool, bool> MovementSampled;
         public event Action InteractPressed;
+        public event Action<Vector3> AttackPressed;
 
-        internal bool RemoteControlsLocked { get; set; }
-        public bool ControlsLocked => RemoteControlsLocked || motor.ControlsLocked;
+        public bool ControlsLocked => combatant.ControlsLocked;
 
         private void Awake()
         {
             motor = GetComponent<CharacterMotor>();
+            combatant = GetComponent<Combatant>();
             if (inputActions != null)
             {
                 localActions = Instantiate(inputActions);
@@ -55,6 +60,7 @@ namespace ReadyOrNot.Player
                 jump = map?.FindAction("Jump");
                 sprint = map?.FindAction("Sprint");
                 interact = map?.FindAction("Interact");
+                attack = map?.FindAction("Attack");
             }
 
             if (move == null || look == null || jump == null || sprint == null || orbitCamera == null)
@@ -73,6 +79,7 @@ namespace ReadyOrNot.Player
 
         private void OnDisable()
         {
+            attackQueued = false;
             map?.Disable();
             ReleaseCursor();
         }
@@ -116,6 +123,47 @@ namespace ReadyOrNot.Player
 
             if (canControl && interact?.WasPressedThisFrame() == true)
                 InteractPressed?.Invoke();
+
+            if (!ControlsLocked && attack?.WasPressedThisFrame() == true &&
+                (attack.activeControl?.device is not Mouse || !lockCursor ||
+                 (!recaptured && Cursor.lockState == CursorLockMode.Locked)))
+                attackQueued = true;
+        }
+
+        private void LateUpdate()
+        {
+            if (!attackQueued)
+                return;
+
+            attackQueued = false;
+            if (ControlsLocked)
+                return;
+
+            // Use the camera pose after the current frame's look input and collision sweep.
+            Vector3 direction = AimAttack();
+            if (AttackPressed != null)
+                AttackPressed.Invoke(direction);
+            else
+                combatant.TryBasicAttack(direction);
+        }
+
+        private Vector3 AimAttack()
+        {
+            Ray ray = orbitCamera.AimRay;
+            float distance = 100f;
+            foreach (RaycastHit hit in Physics.RaycastAll(ray, distance, Physics.DefaultRaycastLayers,
+                         QueryTriggerInteraction.Ignore))
+            {
+                if (hit.distance >= distance || hit.transform.IsChildOf(transform))
+                    continue;
+
+                Combatant target = hit.collider.GetComponentInParent<Combatant>();
+                if (target == null || target.CanBeHitBy(combatant.Team))
+                    distance = hit.distance;
+            }
+
+            Vector3 offset = ray.GetPoint(distance) - combatant.HitCenter;
+            return Vector3.Dot(offset, ray.direction) > 0.01f ? offset.normalized : ray.direction;
         }
 
         private void UpdateLook(float deltaTime, bool recaptured)

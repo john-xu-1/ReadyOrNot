@@ -99,7 +99,7 @@ Camera:
     height: 1
   near clip plane: 0.08
   far clip plane: 1000
-  field of view: 60
+  field of view: 65
   orthographic: 0
   orthographic size: 5
   m_Depth: -1
@@ -182,11 +182,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Player.OrbitCamera
   target: {fileID: 1971590166128896228}
-  pivotHeight: 1.45
-  followDistance: 4
-  startingPitch: 15
-  minimumPitch: -35
-  maximumPitch: 70
+  pivotHeight: 1.5
+  followDistance: 3.1
+  shoulderOffset: 0.7
+  startingPitch: 6
+  minimumPitch: -60
+  maximumPitch: 65
   obstructionLayers:
     serializedVersion: 2
     m_Bits: 51
@@ -421,7 +422,14 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6cd0f76cd5c6e4684af8ec40ebd87687, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Player.PlayerCombatant
+  m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.Combatant
+  ShowTopMostFoldoutHeaderGroup: 1
+  team: 0
+  baseStats:
+    attack: 10
+    maxHealth: 100
+    defense: 0
+  basicAttack: {fileID: 0}
 --- !u!114 &1994313836233015982
 MonoBehaviour:
   m_ObjectHideFlags: 0

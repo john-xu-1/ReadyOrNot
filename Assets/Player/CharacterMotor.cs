@@ -62,6 +62,12 @@ namespace ReadyOrNot.Player
 
         private void Awake() => body = GetComponent<CharacterController>();
 
+        internal void ResetHitReaction()
+        {
+            knockbackRemaining = 0f;
+            controlLockRemaining = 0f;
+        }
+
         /// <summary>Push horizontally with an optional upward hop and suppress movement input during hit stun.</summary>
         public void ApplyKnockback(Vector3 direction, float distance, float duration, float stunDuration,
             float liftHeight = 0f)

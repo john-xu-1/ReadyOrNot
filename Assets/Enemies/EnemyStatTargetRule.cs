@@ -1,4 +1,4 @@
-using ReadyOrNot.Player;
+using ReadyOrNot.Characters;
 using UnityEngine;
 
 namespace ReadyOrNot.Enemies
@@ -15,7 +15,7 @@ namespace ReadyOrNot.Enemies
 
         [SerializeField] private Preference prefer;
 
-        public override int Compare(PlayerCombatant candidate, PlayerCombatant current)
+        public override int Compare(Combatant candidate, Combatant current)
         {
             var candidateCombat = candidate.Combat;
             var currentCombat = current.Combat;

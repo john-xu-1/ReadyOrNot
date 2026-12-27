@@ -31,6 +31,8 @@ namespace ReadyOrNot.Characters
         [Tooltip("Starting values for each encounter, authored on this asset and read-only to gameplay code.")]
         [SerializeField] private CharacterStats baseStats = new CharacterStats(10, 100, 5);
 
+        [SerializeField] private BasicAttack basicAttack;
+
         [Tooltip("Optional controller for this character kit. If empty, use the controller on the model's Animator.")]
         [SerializeField] private RuntimeAnimatorController animatorController;
 
@@ -42,6 +44,7 @@ namespace ReadyOrNot.Characters
 
         public GameObject ModelPrefab => modelPrefab;
         public CharacterStats BaseStats => baseStats;
+        public BasicAttack BasicAttack => basicAttack;
         public RuntimeAnimatorController AnimatorController => animatorController;
         public float MoveReferenceSpeed => moveReferenceSpeed;
         public float MovePlaybackAtReferenceSpeed => movePlaybackAtReferenceSpeed;

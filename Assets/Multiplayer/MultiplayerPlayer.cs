@@ -6,7 +6,7 @@ using UnityEngine;
 namespace ReadyOrNot.Multiplayer
 {
     [RequireComponent(typeof(CharacterInput), typeof(CharacterMotor), typeof(CharacterController))]
-    [RequireComponent(typeof(CharacterInstance))]
+    [RequireComponent(typeof(CharacterInstance), typeof(Combatant))]
     public sealed class MultiplayerPlayer : NetworkBehaviour
     {
         private const double InputTimeout = 0.35;
@@ -21,19 +21,9 @@ namespace ReadyOrNot.Multiplayer
 
         [SerializeField] private GameObject playerCamera;
 
-        internal struct CombatSnapshot : INetworkSerializeByMemcpy
-        {
-            public int Attack;
-            public int MaxHealth;
-            public int Defense;
-            public int Health;
-            public bool InCombat;
-            public bool ControlsLocked;
-        }
-
-        private readonly NetworkVariable<CombatSnapshot> combatSnapshot = new();
         private readonly NetworkVariable<CharacterAnimationMotion> animationMotion = new();
         private CharacterInstance character;
+        private Combatant combatant;
         private CharacterAnimation animationDriver;
         private CharacterInput input;
         private CharacterMotor motor;
@@ -54,6 +44,7 @@ namespace ReadyOrNot.Multiplayer
         private void Awake()
         {
             character = GetComponent<CharacterInstance>();
+            combatant = GetComponent<Combatant>();
             animationDriver = GetComponent<CharacterAnimation>();
             input = GetComponent<CharacterInput>();
             motor = GetComponent<CharacterMotor>();
@@ -65,11 +56,9 @@ namespace ReadyOrNot.Multiplayer
             body.enabled = IsServer;
             TintModel();
             if (IsServer)
-                PublishState();
+                PublishMotion();
             else
             {
-                combatSnapshot.OnValueChanged += ReceiveCombat;
-                ReceiveCombat(default, combatSnapshot.Value);
                 animationMotion.OnValueChanged += ReceiveMotion;
                 ReceiveMotion(default, animationMotion.Value);
             }
@@ -79,6 +68,7 @@ namespace ReadyOrNot.Multiplayer
                 playerCamera.SetActive(true);
                 input.MovementSampled += SampleInput;
                 input.InteractPressed += RequestDoor;
+                input.AttackPressed += RequestAttack;
                 input.enabled = true;
             }
 
@@ -93,50 +83,24 @@ namespace ReadyOrNot.Multiplayer
         {
             if (ticks != null)
                 ticks.Tick -= OnNetworkTick;
-            combatSnapshot.OnValueChanged -= ReceiveCombat;
             animationMotion.OnValueChanged -= ReceiveMotion;
             animationDriver?.SetRemoteMotion(null);
             input.MovementSampled -= SampleInput;
             input.InteractPressed -= RequestDoor;
-            input.RemoteControlsLocked = false;
+            input.AttackPressed -= RequestAttack;
             input.enabled = false;
             playerCamera.SetActive(false);
             body.enabled = false;
-            character.Combat?.ExitCombat();
         }
 
-        private void PublishState()
+        private void PublishMotion()
         {
             if (animationDriver != null)
                 animationMotion.Value = animationDriver.CaptureMotion();
-
-            var combat = character.Combat;
-            if (combat == null)
-                return;
-
-            combatSnapshot.Value = new CombatSnapshot
-            {
-                Attack = combat.CurrentStats.Attack,
-                MaxHealth = combat.CurrentStats.MaxHealth,
-                Defense = combat.CurrentStats.Defense,
-                Health = combat.CurrentHealth,
-                InCombat = combat.IsInCombat,
-                ControlsLocked = motor.ControlsLocked
-            };
         }
 
         private void ReceiveMotion(CharacterAnimationMotion previous, CharacterAnimationMotion current) =>
             animationDriver?.SetRemoteMotion(current);
-
-        private void ReceiveCombat(CombatSnapshot previous, CombatSnapshot current)
-        {
-            input.RemoteControlsLocked = current.ControlsLocked;
-            if (current.MaxHealth > 0)
-            {
-                var stats = new CharacterStats(current.Attack, current.MaxHealth, current.Defense);
-                character.Combat?.ApplyNetworkState(current.InCombat, stats, current.Health);
-            }
-        }
 
         private void TintModel()
         {
@@ -187,10 +151,12 @@ namespace ReadyOrNot.Multiplayer
             if (IsServer)
             {
                 bool fresh = Time.unscaledTimeAsDouble - lastMoveTime <= InputTimeout;
-                motor.Simulate(fresh ? serverMove : Vector2.zero, serverYaw,
-                    fresh && serverSprint, serverJump, 1f / NetworkManager.NetworkConfig.TickRate);
+                bool canMove = fresh && !combatant.ControlsLocked;
+                motor.Simulate(canMove ? serverMove : Vector2.zero, serverYaw,
+                    canMove && serverSprint, !combatant.ControlsLocked && serverJump,
+                    1f / NetworkManager.NetworkConfig.TickRate);
                 serverJump = false;
-                PublishState();
+                PublishMotion();
             }
         }
 
@@ -211,9 +177,14 @@ namespace ReadyOrNot.Multiplayer
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void JumpRpc()
         {
-            if (!motor.ControlsLocked)
+            if (!combatant.ControlsLocked)
                 serverJump = true;
         }
+
+        private void RequestAttack(Vector3 direction) => AttackRpc(direction);
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void AttackRpc(Vector3 direction) => combatant.TryBasicAttack(direction);
 
         private void RequestDoor()
         {
@@ -225,7 +196,7 @@ namespace ReadyOrNot.Multiplayer
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void OpenDoorRpc(NetworkObjectReference doorReference)
         {
-            if (!motor.ControlsLocked && doorReference.TryGet(out var target) &&
+            if (!combatant.ControlsLocked && doorReference.TryGet(out var target) &&
                 target.TryGetComponent(out MultiplayerDoor door))
                 door.TryOpen(transform.position);
         }

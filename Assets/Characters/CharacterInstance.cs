@@ -16,8 +16,6 @@ namespace ReadyOrNot.Characters
         private bool modelHidden;
 
         public CharacterKit Kit => kit;
-        public CharacterStats BaseStats => Combat?.BaseStats ?? (kit != null ? kit.BaseStats : default);
-        public CharacterCombatStats Combat { get; private set; }
         public GameObject Model { get; private set; }
         public Animator Animator { get; private set; }
 
@@ -31,7 +29,6 @@ namespace ReadyOrNot.Characters
                 return;
             }
 
-            Combat = new CharacterCombatStats(kit.BaseStats);
             Model = Instantiate(kit.ModelPrefab, modelMount, false);
             Animator = Model.GetComponentInChildren<Animator>(true);
             if (Animator != null && kit.AnimatorController != null)
