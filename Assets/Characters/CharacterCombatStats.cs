@@ -1,26 +1,24 @@
 using System;
-using System.Collections.Generic;
 
 namespace ReadyOrNot.Characters
 {
-    /// <summary>Per-character health and additive stat modifiers for a single encounter.</summary>
+    /// <summary>Authored level-one stats, level-derived stats, and encounter health.</summary>
     public sealed class CharacterCombatStats
     {
-        private readonly Dictionary<string, (int Attack, int MaxHealth, int Defense)> modifiers =
-            new(StringComparer.Ordinal);
-
         public CharacterStats BaseStats { get; }
         public CharacterStats CurrentStats { get; private set; }
+        public int Level { get; private set; }
         public int CurrentHealth { get; private set; }
         public bool IsInCombat { get; private set; }
 
         public event Action Changed;
 
-        public CharacterCombatStats(CharacterStats baseStats)
+        public CharacterCombatStats(CharacterStats baseStats, int level = 1)
         {
             BaseStats = baseStats;
-            CurrentStats = baseStats;
-            CurrentHealth = baseStats.MaxHealth;
+            Level = Math.Max(1, level);
+            CurrentStats = BaseStats.AtLevel(Level);
+            CurrentHealth = CurrentStats.MaxHealth;
         }
 
         public void EnterCombat()
@@ -38,37 +36,11 @@ namespace ReadyOrNot.Characters
                 return;
 
             IsInCombat = false;
-            modifiers.Clear();
-            CurrentStats = BaseStats;
-            CurrentHealth = BaseStats.MaxHealth;
+            CurrentHealth = CurrentStats.MaxHealth;
             Changed?.Invoke();
         }
 
-        /// <summary>Add a modifier, or replace the modifier from the same source. Negative values debuff.</summary>
-        public bool SetModifier(string source, int attack = 0, int maxHealth = 0, int defense = 0)
-        {
-            if (!IsInCombat || string.IsNullOrWhiteSpace(source))
-                return false;
-
-            var modifier = (attack, maxHealth, defense);
-            if (modifiers.TryGetValue(source, out var existing) && existing == modifier)
-                return true;
-
-            modifiers[source] = modifier;
-            RefreshStats();
-            return true;
-        }
-
-        public bool RemoveModifier(string source)
-        {
-            if (!IsInCombat || string.IsNullOrWhiteSpace(source) || !modifiers.Remove(source))
-                return false;
-
-            RefreshStats();
-            return true;
-        }
-
-        /// <summary>Apply an already resolved damage amount and return the HP actually lost.</summary>
+        /// <summary>Apply resolved damage and return the HP actually lost.</summary>
         public int ApplyDamage(int amount)
         {
             if (!IsInCombat || amount <= 0 || CurrentHealth == 0)
@@ -91,36 +63,31 @@ namespace ReadyOrNot.Characters
             return applied;
         }
 
-        internal void ApplyNetworkState(bool inCombat, CharacterStats stats, int health)
+        internal void SetLevel(int level)
         {
-            if (IsInCombat == inCombat && CurrentHealth == health &&
-                CurrentStats.Attack == stats.Attack && CurrentStats.MaxHealth == stats.MaxHealth &&
-                CurrentStats.Defense == stats.Defense)
-                return;
+            double healthFraction = (double)CurrentHealth / CurrentStats.MaxHealth;
+            Level = level;
+            CurrentStats = BaseStats.AtLevel(Level);
+            if (CurrentHealth > 0)
+                CurrentHealth = Math.Max(1, (int)Math.Round(healthFraction * CurrentStats.MaxHealth,
+                    MidpointRounding.AwayFromZero));
 
-            IsInCombat = inCombat;
-            CurrentStats = stats;
-            CurrentHealth = Math.Clamp(health, 0, stats.MaxHealth);
             Changed?.Invoke();
         }
 
-        private void RefreshStats()
+        internal void ApplyNetworkState(bool inCombat, int level, int health)
         {
-            long attack = BaseStats.Attack;
-            long maxHealth = BaseStats.MaxHealth;
-            long defense = BaseStats.Defense;
-            foreach (var modifier in modifiers.Values)
+            if (level == Level && IsInCombat == inCombat && CurrentHealth == health)
+                return;
+
+            if (level != Level)
             {
-                attack += modifier.Attack;
-                maxHealth += modifier.MaxHealth;
-                defense += modifier.Defense;
+                Level = Math.Max(1, level);
+                CurrentStats = BaseStats.AtLevel(Level);
             }
 
-            CurrentStats = new CharacterStats(
-                (int)Math.Clamp(attack, 0, int.MaxValue),
-                (int)Math.Clamp(maxHealth, 1, int.MaxValue),
-                (int)Math.Clamp(defense, 0, int.MaxValue));
-            CurrentHealth = Math.Min(CurrentHealth, CurrentStats.MaxHealth);
+            IsInCombat = inCombat;
+            CurrentHealth = Math.Clamp(health, 0, CurrentStats.MaxHealth);
             Changed?.Invoke();
         }
     }

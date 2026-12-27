@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ReadyOrNot.Characters
 {
     [CreateAssetMenu(fileName = "Melee Attack", menuName = "Characters/Attacks/Melee")]
-    public sealed class MeleeAttack : BasicAttack
+    public sealed class MeleeAttack : CharacterAbility
     {
         [SerializeField, Min(0.1f)] private float range = 1.45f;
         [SerializeField] private LayerMask obstructions = Physics.DefaultRaycastLayers;
@@ -19,11 +19,11 @@ namespace ReadyOrNot.Characters
                      QueryTriggerInteraction.Ignore) || hit.transform.IsChildOf(target.transform));
         }
 
-        public override bool TryExecute(AttackContext context)
+        public override bool TryExecute(AbilityContext context)
         {
             Combatant source = context.Source;
-            return CanReach(source, context.Target) && context.Target.ReceiveHit(source.Team,
-                source.Combat.CurrentStats.Attack, context.Direction, hitReaction);
+            return CanReach(source, context.Target) &&
+                context.Target.ReceiveHit(CreateDamage(context), context.Direction, hitReaction);
         }
     }
 }

@@ -17,7 +17,11 @@ MonoBehaviour:
     attack: 10
     maxHealth: 100
     defense: 5
+    resistancePercent: 10
+    damageReductionPercent: 0
+    damageBonusPercent: 0
   basicAttack: {fileID: 11400000, guid: fbdf99a4717aa40d1a2ab46e267e4cb4, type: 2}
+  additionalAbilities: []
   turnToAim: 1
   animatorController: {fileID: 9100000, guid: 8802b751fec154bebbd88e3fed06a474, type: 2}
   moveReferenceSpeed: 8

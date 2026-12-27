@@ -193,10 +193,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.Combatant
   ShowTopMostFoldoutHeaderGroup: 1
   team: 1
+  level: 1
   baseStats:
     attack: 12
     maxHealth: 40
     defense: 0
+    resistancePercent: 10
+    damageReductionPercent: 0
+    damageBonusPercent: 0
   basicAttack: {fileID: 11400000, guid: 79e7e10ce771f4120898bcfd876b4483, type: 2}
 --- !u!1 &9000265633952865654
 GameObject:

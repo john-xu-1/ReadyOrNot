@@ -4,22 +4,14 @@ using UnityEngine;
 namespace ReadyOrNot.Characters
 {
     [Serializable]
-    public struct CharacterStats
+    public struct AbilityBinding
     {
-        [SerializeField, Min(0)] private int attack;
-        [SerializeField, Min(1)] private int maxHealth;
-        [SerializeField, Min(0)] private int defense;
+        [Tooltip("Name of a button action in the character's input action map.")]
+        [SerializeField] private string action;
+        [SerializeField] private CharacterAbility ability;
 
-        public int Attack => Math.Max(0, attack);
-        public int MaxHealth => Math.Max(1, maxHealth);
-        public int Defense => Math.Max(0, defense);
-
-        public CharacterStats(int attack, int maxHealth, int defense)
-        {
-            this.attack = attack;
-            this.maxHealth = maxHealth;
-            this.defense = defense;
-        }
+        public string Action => action;
+        public CharacterAbility Ability => ability;
     }
 
     [CreateAssetMenu(fileName = "New Character Kit", menuName = "Characters/Character Kit")]
@@ -31,7 +23,9 @@ namespace ReadyOrNot.Characters
         [Tooltip("Starting values for each encounter, authored on this asset and read-only to gameplay code.")]
         [SerializeField] private CharacterStats baseStats = new CharacterStats(10, 100, 5);
 
-        [SerializeField] private BasicAttack basicAttack;
+        [Header("Abilities")]
+        [SerializeField] private CharacterAbility basicAttack;
+        [SerializeField] private AbilityBinding[] additionalAbilities;
         [Tooltip("Face the camera heading while aiming and turn toward the shot when firing from the hip.")]
         [SerializeField] private bool turnToAim;
 
@@ -46,10 +40,26 @@ namespace ReadyOrNot.Characters
 
         public GameObject ModelPrefab => modelPrefab;
         public CharacterStats BaseStats => baseStats;
-        public BasicAttack BasicAttack => basicAttack;
         public bool TurnToAim => turnToAim;
         public RuntimeAnimatorController AnimatorController => animatorController;
         public float MoveReferenceSpeed => moveReferenceSpeed;
         public float MovePlaybackAtReferenceSpeed => movePlaybackAtReferenceSpeed;
+
+        public CharacterAbility GetAbility(string action)
+        {
+            if (action == CharacterAbility.BasicAttackAction)
+                return basicAttack;
+
+            if (additionalAbilities != null && !string.IsNullOrWhiteSpace(action))
+            {
+                foreach (AbilityBinding binding in additionalAbilities)
+                {
+                    if (binding.Action == action)
+                        return binding.Ability;
+                }
+            }
+
+            return null;
+        }
     }
 }

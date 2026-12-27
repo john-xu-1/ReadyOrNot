@@ -70,7 +70,7 @@ namespace ReadyOrNot.Multiplayer
                 playerCamera.SetActive(true);
                 input.MovementSampled += SampleInput;
                 input.InteractPressed += RequestDoor;
-                input.AttackPressed += RequestAttack;
+                input.AbilityPressed += RequestAbility;
                 input.enabled = true;
             }
 
@@ -89,7 +89,7 @@ namespace ReadyOrNot.Multiplayer
             animationDriver?.SetRemoteMotion(null);
             input.MovementSampled -= SampleInput;
             input.InteractPressed -= RequestDoor;
-            input.AttackPressed -= RequestAttack;
+            input.AbilityPressed -= RequestAbility;
             input.enabled = false;
             playerCamera.SetActive(false);
             body.enabled = false;
@@ -185,10 +185,10 @@ namespace ReadyOrNot.Multiplayer
                 serverJump = true;
         }
 
-        private void RequestAttack(Vector3 direction) => AttackRpc(direction);
+        private void RequestAbility(string action, Vector3 direction) => UseAbilityRpc(action, direction);
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void AttackRpc(Vector3 direction) => combatant.TryBasicAttack(direction);
+        private void UseAbilityRpc(string action, Vector3 direction) => combatant.TryUseAbility(action, direction);
 
         private void RequestDoor()
         {

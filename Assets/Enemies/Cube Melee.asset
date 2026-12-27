@@ -13,6 +13,10 @@ MonoBehaviour:
   m_Name: Cube Melee
   m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.MeleeAttack
   cooldown: 2.5
+  scaling:
+    stat: Attack
+    percent: 135
+  baseDamageMultiplier: 1
   range: 1.45
   obstructions:
     serializedVersion: 2

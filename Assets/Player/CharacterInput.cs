@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ReadyOrNot.Characters;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -38,15 +39,14 @@ namespace ReadyOrNot.Player
         private InputAction sprint;
         private InputAction interact;
         private InputAction aim;
-        private InputAction attack;
-        private bool attackQueued;
+        private readonly List<string> queuedAbilities = new();
         private bool cursorCaptured;
         private CursorLockMode previousLockMode;
         private bool previousCursorVisibility;
 
         public event Action<Vector2, float, bool, bool, bool> MovementSampled;
         public event Action InteractPressed;
-        public event Action<Vector3> AttackPressed;
+        public event Action<string, Vector3> AbilityPressed;
 
         public bool ControlsLocked => combatant.ControlsLocked;
 
@@ -64,7 +64,6 @@ namespace ReadyOrNot.Player
                 sprint = map?.FindAction("Sprint");
                 interact = map?.FindAction("Interact");
                 aim = map?.FindAction("Aim");
-                attack = map?.FindAction("Attack");
             }
 
             if (move == null || look == null || jump == null || sprint == null || orbitCamera == null)
@@ -83,7 +82,7 @@ namespace ReadyOrNot.Player
 
         private void OnDisable()
         {
-            attackQueued = false;
+            queuedAbilities.Clear();
             if (orbitCamera != null)
                 orbitCamera.SetAiming(false);
             map?.Disable();
@@ -134,29 +133,41 @@ namespace ReadyOrNot.Player
             if (canControl && interact?.WasPressedThisFrame() == true)
                 InteractPressed?.Invoke();
 
-            if (!ControlsLocked && attack?.WasPressedThisFrame() == true &&
-                (attack.activeControl?.device is not Mouse || pointerCaptured))
-                attackQueued = true;
+            if (ControlsLocked)
+                return;
+
+            foreach (InputAction action in map.actions)
+            {
+                if (action.type == InputActionType.Button && action.WasPressedThisFrame() &&
+                    (action.activeControl?.device is not Pointer || pointerCaptured) &&
+                    combatant.GetAbility(action.name) != null)
+                    queuedAbilities.Add(action.name);
+            }
         }
 
         private void LateUpdate()
         {
-            if (!attackQueued)
+            if (queuedAbilities.Count == 0)
                 return;
 
-            attackQueued = false;
-            if (ControlsLocked)
-                return;
+            if (!ControlsLocked)
+            {
+                // Use the camera pose after the current frame's look input and collision sweep.
+                Vector3 direction = AimAbility();
+                for (int i = 0; i < queuedAbilities.Count; i++)
+                {
+                    string action = queuedAbilities[i];
+                    if (AbilityPressed != null)
+                        AbilityPressed.Invoke(action, direction);
+                    else
+                        combatant.TryUseAbility(action, direction);
+                }
+            }
 
-            // Use the camera pose after the current frame's look input and collision sweep.
-            Vector3 direction = AimAttack();
-            if (AttackPressed != null)
-                AttackPressed.Invoke(direction);
-            else
-                combatant.TryBasicAttack(direction);
+            queuedAbilities.Clear();
         }
 
-        private Vector3 AimAttack()
+        private Vector3 AimAbility()
         {
             Ray ray = orbitCamera.AimRay;
             float distance = 100f;

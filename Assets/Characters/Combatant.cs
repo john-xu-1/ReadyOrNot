@@ -18,9 +18,7 @@ namespace ReadyOrNot.Characters
     {
         private struct CombatSnapshot : INetworkSerializeByMemcpy
         {
-            public int Attack;
-            public int MaxHealth;
-            public int Defense;
+            public int Level;
             public int Health;
             public bool InCombat;
             public bool Stunned;
@@ -29,34 +27,39 @@ namespace ReadyOrNot.Characters
         private static readonly List<Combatant> active = new();
 
         [SerializeField] private CombatTeam team;
+        [Tooltip("Character level used to derive stats from the level-one values.")]
+        [SerializeField, Min(1)] private int level = 1;
         [Tooltip("Used by actors without a character kit.")]
         [SerializeField] private CharacterStats baseStats = new(10, 100, 0);
         [Tooltip("Used by actors without a character kit.")]
-        [SerializeField] private BasicAttack basicAttack;
+        [SerializeField] private CharacterAbility basicAttack;
 
         private readonly NetworkVariable<CombatSnapshot> snapshot = new();
+        private readonly Dictionary<CharacterAbility, double> readyTimes = new();
         private CharacterInstance character;
         private CharacterController body;
         private CharacterMotor motor;
-        private double nextAttackTime;
 
         internal static IReadOnlyList<Combatant> Active => active;
         public CombatTeam Team => team;
         public CharacterCombatStats Combat { get; private set; }
-        public BasicAttack Attack
+        public CharacterAbility Attack => GetAbility(CharacterAbility.BasicAttackAction);
+
+        public CharacterAbility GetAbility(string action)
         {
-            get
-            {
-                CharacterKit kit = (Application.isPlaying ? character : GetComponent<CharacterInstance>())?.Kit;
-                return kit != null ? kit.BasicAttack : basicAttack;
-            }
+            CharacterKit kit = (Application.isPlaying ? character : GetComponent<CharacterInstance>())?.Kit;
+            if (kit != null)
+                return kit.GetAbility(action);
+
+            return action == CharacterAbility.BasicAttackAction ? basicAttack : null;
         }
         public bool IsAlive => Combat is { CurrentHealth: > 0 };
         public bool ControlsLocked => !IsAlive || (IsSpawned && !IsServer ? snapshot.Value.Stunned : motor.ControlsLocked);
         public bool HasCombatAuthority => IsSpawned ? IsServer : Unity.Netcode.NetworkManager.Singleton?.IsListening != true;
         public Vector3 HitCenter => transform.TransformPoint(body.center);
 
-        public event Action<AttackContext> BasicAttackPerformed;
+        public event Action<AbilityContext> BasicAttackPerformed;
+        public event Action<AbilityContext> AbilityPerformed;
 
         private void Awake()
         {
@@ -64,7 +67,7 @@ namespace ReadyOrNot.Characters
             motor = GetComponent<CharacterMotor>();
             character = GetComponent<CharacterInstance>();
             CharacterKit kit = character?.Kit;
-            Combat = new CharacterCombatStats(kit != null ? kit.BaseStats : baseStats);
+            Combat = new CharacterCombatStats(kit != null ? kit.BaseStats : baseStats, level);
         }
 
         private void OnEnable() => active.Add(this);
@@ -85,7 +88,7 @@ namespace ReadyOrNot.Characters
         public override void OnNetworkDespawn()
         {
             snapshot.OnValueChanged -= ReceiveState;
-            nextAttackTime = 0;
+            readyTimes.Clear();
             motor.ResetHitReaction();
             Combat.ExitCombat();
         }
@@ -98,12 +101,9 @@ namespace ReadyOrNot.Characters
 
         private void PublishState()
         {
-            CharacterStats stats = Combat.CurrentStats;
             snapshot.Value = new CombatSnapshot
             {
-                Attack = stats.Attack,
-                MaxHealth = stats.MaxHealth,
-                Defense = stats.Defense,
+                Level = Combat.Level,
                 Health = Combat.CurrentHealth,
                 InCombat = Combat.IsInCombat,
                 Stunned = motor.ControlsLocked
@@ -112,40 +112,64 @@ namespace ReadyOrNot.Characters
 
         private void ReceiveState(CombatSnapshot previous, CombatSnapshot current)
         {
-            if (current.MaxHealth > 0)
-                Combat.ApplyNetworkState(current.InCombat,
-                    new CharacterStats(current.Attack, current.MaxHealth, current.Defense), current.Health);
+            if (current.Level > 0)
+                Combat.ApplyNetworkState(current.InCombat, current.Level, current.Health);
         }
 
-        public bool TryBasicAttack(Vector3 direction, Combatant target = null)
+        public bool TryBasicAttack(Vector3 direction, Combatant target = null) =>
+            TryUseAbility(CharacterAbility.BasicAttackAction, direction, target);
+
+        public bool TrySetLevel(int newLevel)
         {
-            double now = Time.timeAsDouble;
-            BasicAttack attack = Attack;
-            float lengthSquared = direction.sqrMagnitude;
-            if (!HasCombatAuthority || !isActiveAndEnabled || ControlsLocked || attack == null ||
-                now < nextAttackTime || !float.IsFinite(lengthSquared) || lengthSquared < 0.0001f)
+            if (!HasCombatAuthority || newLevel < 1 || Combat == null || Combat.Level == newLevel)
                 return false;
 
-            var context = new AttackContext(this, direction.normalized, target);
-            nextAttackTime = now + attack.Cooldown;
-            if (!attack.TryExecute(context))
+            Combat.SetLevel(newLevel);
+            return true;
+        }
+
+        public bool TryUseAbility(string action, Vector3 direction, Combatant target = null)
+        {
+            float lengthSquared = direction.sqrMagnitude;
+            if (!HasCombatAuthority || !isActiveAndEnabled || ControlsLocked ||
+                !float.IsFinite(lengthSquared) || lengthSquared < 0.0001f)
+                return false;
+
+            CharacterAbility ability = GetAbility(action);
+            double now = Time.timeAsDouble;
+            if (ability == null || (readyTimes.TryGetValue(ability, out double readyTime) && now < readyTime))
+                return false;
+
+            var context = new AbilityContext(action, this, direction.normalized, target);
+            readyTimes[ability] = now + ability.Cooldown;
+            if (!ability.TryExecute(context))
             {
-                nextAttackTime = now;
+                readyTimes.Remove(ability);
                 return false;
             }
 
-            motor.ReactToBasicAttack(context.Direction);
             Combat.EnterCombat();
-            BasicAttackPerformed?.Invoke(context);
+            if (action == CharacterAbility.BasicAttackAction)
+            {
+                motor.ReactToBasicAttack(context.Direction);
+                BasicAttackPerformed?.Invoke(context);
+            }
+            AbilityPerformed?.Invoke(context);
             return true;
         }
 
         public bool CanBeHitBy(CombatTeam attacker) => team != attacker && isActiveAndEnabled && IsAlive;
 
-        public bool ReceiveHit(CombatTeam attacker, int damage, Vector3 direction, HitReaction reaction)
+        public bool ReceiveHit(AbilityDamage hit, Vector3 direction, HitReaction reaction)
         {
-            if (!HasCombatAuthority || !CanBeHitBy(attacker) || !body.enabled || (damage <= 0 && !reaction.HasEffect))
+            if (!HasCombatAuthority || !CanBeHitBy(hit.Team) || !body.enabled)
                 return false;
+
+            int damage = hit.BaseDamage > 0.0
+                ? DamageFormula.Resolve(hit, Combat.CurrentStats, Combat.Level, UnityEngine.Random.value)
+                : 0;
+            if (damage == 0 && !reaction.HasEffect)
+                return true;
 
             Combat.EnterCombat();
             Combat.ApplyDamage(damage);

@@ -44,7 +44,7 @@ namespace ReadyOrNot.Enemies
             Vector3 offset = Target.transform.position - transform.position;
             offset.y = 0f;
             float yaw = Mathf.Atan2(offset.x, offset.z) * Mathf.Rad2Deg;
-            BasicAttack attack = combatant.Attack;
+            CharacterAbility attack = combatant.Attack;
             bool canReach = attack is MeleeAttack melee ? melee.CanReach(combatant, Target) : attack != null;
             Vector2 move = !canReach && offset.sqrMagnitude > 0.0001f ? Vector2.up : Vector2.zero;
             motor.Simulate(move, yaw, false, false, deltaTime);

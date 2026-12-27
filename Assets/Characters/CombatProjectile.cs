@@ -12,15 +12,13 @@ namespace ReadyOrNot.Characters
 
         private RaycastHit[] hits = new RaycastHit[8];
         private Collider[] overlaps = new Collider[8];
-        private CombatTeam attacker;
+        private AbilityDamage damage;
         private HitReaction reaction;
-        private int damage;
         private float speed;
         private float remaining;
 
-        internal void Launch(CombatTeam team, int attackDamage, float travelSpeed, float lifetime, HitReaction hitReaction)
+        internal void Launch(AbilityDamage attackDamage, float travelSpeed, float lifetime, HitReaction hitReaction)
         {
-            attacker = team;
             damage = attackDamage;
             speed = travelSpeed;
             remaining = lifetime;
@@ -41,7 +39,7 @@ namespace ReadyOrNot.Characters
             if (TryFindImpact(position, direction, distance, out Combatant target))
             {
                 if (target != null)
-                    target.ReceiveHit(attacker, damage, direction, reaction);
+                    target.ReceiveHit(damage, direction, reaction);
 
                 Finish();
                 return;
@@ -104,7 +102,7 @@ namespace ReadyOrNot.Characters
         private bool IsImpact(Collider collider, out Combatant target)
         {
             target = collider.GetComponentInParent<Combatant>();
-            return target == null || target.CanBeHitBy(attacker);
+            return target == null || target.CanBeHitBy(damage.Team);
         }
 
         private void Finish()
