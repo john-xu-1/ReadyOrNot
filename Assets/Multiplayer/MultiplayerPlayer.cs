@@ -33,6 +33,7 @@ namespace ReadyOrNot.Multiplayer
         private float localYaw;
         private bool localSprint;
         private bool localJump;
+        private bool localAim;
         private uint moveSequence;
         private uint lastMoveSequence;
         private double lastMoveTime = double.NegativeInfinity;
@@ -40,6 +41,7 @@ namespace ReadyOrNot.Multiplayer
         private float serverYaw;
         private bool serverSprint;
         private bool serverJump;
+        private bool serverAim;
 
         private void Awake()
         {
@@ -127,12 +129,13 @@ namespace ReadyOrNot.Multiplayer
             }
         }
 
-        private void SampleInput(Vector2 move, float yaw, bool sprint, bool jump)
+        private void SampleInput(Vector2 move, float yaw, bool sprint, bool jump, bool aiming)
         {
             localMove = move;
             localYaw = yaw;
             localSprint = sprint;
             localJump |= jump;
+            localAim = aiming;
         }
 
         private void OnNetworkTick()
@@ -142,7 +145,7 @@ namespace ReadyOrNot.Multiplayer
                 // Send the latest held input, even when it is zero. Jump presses use a reliable RPC.
                 bool canControl = input.enabled && !input.ControlsLocked;
                 SubmitMoveRpc(++moveSequence, canControl ? localMove : Vector2.zero,
-                    localYaw, canControl && localSprint);
+                    localYaw, canControl && localSprint, canControl && localAim);
                 if (localJump && canControl)
                     JumpRpc();
                 localJump = false;
@@ -154,14 +157,14 @@ namespace ReadyOrNot.Multiplayer
                 bool canMove = fresh && !combatant.ControlsLocked;
                 motor.Simulate(canMove ? serverMove : Vector2.zero, serverYaw,
                     canMove && serverSprint, !combatant.ControlsLocked && serverJump,
-                    1f / NetworkManager.NetworkConfig.TickRate);
+                    1f / NetworkManager.NetworkConfig.TickRate, canMove && serverAim);
                 serverJump = false;
                 PublishMotion();
             }
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner, Delivery = RpcDelivery.Unreliable)]
-        private void SubmitMoveRpc(uint sequence, Vector2 move, float yaw, bool sprint)
+        private void SubmitMoveRpc(uint sequence, Vector2 move, float yaw, bool sprint, bool aiming)
         {
             if ((int)(sequence - lastMoveSequence) <= 0 ||
                 !float.IsFinite(move.x) || !float.IsFinite(move.y) || !float.IsFinite(yaw))
@@ -172,6 +175,7 @@ namespace ReadyOrNot.Multiplayer
             serverMove = new Vector2(Mathf.Clamp(move.x, -1f, 1f), Mathf.Clamp(move.y, -1f, 1f));
             serverYaw = Mathf.Repeat(yaw, 360f);
             serverSprint = sprint;
+            serverAim = aiming;
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

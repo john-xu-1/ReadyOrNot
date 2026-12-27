@@ -10,7 +10,7 @@ namespace ReadyOrNot.Player
     public sealed class CharacterInput : MonoBehaviour
     {
         [Header("Input")]
-        [Tooltip("Input Actions asset with Move, Look, Jump, Sprint, and Attack actions.")]
+        [Tooltip("Input Actions asset with Move, Look, Jump, Sprint, Aim, and Attack actions.")]
         [SerializeField] private InputActionAsset inputActions;
         [Tooltip("Action map containing the movement and look bindings.")]
         [SerializeField] private string actionMap = "Player";
@@ -22,6 +22,8 @@ namespace ReadyOrNot.Player
         [SerializeField, Min(0f)] private float mouseSensitivity = 0.12f;
         [Tooltip("Degrees of rotation per second with the look stick fully tilted.")]
         [SerializeField, Min(0f)] private float stickSensitivity = 180f;
+        [Tooltip("Fraction of normal look sensitivity used while holding aim.")]
+        [SerializeField, Range(0.1f, 1f)] private float aimLookScale = 0.66f;
         [SerializeField] private bool invertVerticalLook;
         [Tooltip("Capture the pointer for camera movement. Escape releases it and clicking the Game view captures it again.")]
         [SerializeField] private bool lockCursor = true;
@@ -35,13 +37,14 @@ namespace ReadyOrNot.Player
         private InputAction jump;
         private InputAction sprint;
         private InputAction interact;
+        private InputAction aim;
         private InputAction attack;
         private bool attackQueued;
         private bool cursorCaptured;
         private CursorLockMode previousLockMode;
         private bool previousCursorVisibility;
 
-        public event Action<Vector2, float, bool, bool> MovementSampled;
+        public event Action<Vector2, float, bool, bool, bool> MovementSampled;
         public event Action InteractPressed;
         public event Action<Vector3> AttackPressed;
 
@@ -60,6 +63,7 @@ namespace ReadyOrNot.Player
                 jump = map?.FindAction("Jump");
                 sprint = map?.FindAction("Sprint");
                 interact = map?.FindAction("Interact");
+                aim = map?.FindAction("Aim");
                 attack = map?.FindAction("Attack");
             }
 
@@ -80,6 +84,8 @@ namespace ReadyOrNot.Player
         private void OnDisable()
         {
             attackQueued = false;
+            if (orbitCamera != null)
+                orbitCamera.SetAiming(false);
             map?.Disable();
             ReleaseCursor();
         }
@@ -110,23 +116,26 @@ namespace ReadyOrNot.Player
 
             float deltaTime = Time.deltaTime;
             bool canControl = !ControlsLocked;
+            bool pointerCaptured = !lockCursor || (!recaptured && Cursor.lockState == CursorLockMode.Locked);
+            bool aiming = canControl && aim?.IsPressed() == true &&
+                (aim.activeControl?.device is not Pointer || pointerCaptured);
+            orbitCamera.SetAiming(aiming);
             if (canControl)
-                UpdateLook(deltaTime, recaptured);
+                UpdateLook(deltaTime, pointerCaptured, aiming);
 
             Vector2 movement = canControl ? move.ReadValue<Vector2>() : Vector2.zero;
             bool sprintHeld = canControl && sprint.IsPressed();
             bool jumpPressed = canControl && jump.WasPressedThisFrame();
             if (MovementSampled != null)
-                MovementSampled.Invoke(movement, orbitCamera.Yaw, sprintHeld, jumpPressed);
+                MovementSampled.Invoke(movement, orbitCamera.Yaw, sprintHeld, jumpPressed, aiming);
             else
-                motor.Simulate(movement, orbitCamera.Yaw, sprintHeld, jumpPressed, deltaTime);
+                motor.Simulate(movement, orbitCamera.Yaw, sprintHeld, jumpPressed, deltaTime, aiming);
 
             if (canControl && interact?.WasPressedThisFrame() == true)
                 InteractPressed?.Invoke();
 
             if (!ControlsLocked && attack?.WasPressedThisFrame() == true &&
-                (attack.activeControl?.device is not Mouse || !lockCursor ||
-                 (!recaptured && Cursor.lockState == CursorLockMode.Locked)))
+                (attack.activeControl?.device is not Mouse || pointerCaptured))
                 attackQueued = true;
         }
 
@@ -166,16 +175,16 @@ namespace ReadyOrNot.Player
             return Vector3.Dot(offset, ray.direction) > 0.01f ? offset.normalized : ray.direction;
         }
 
-        private void UpdateLook(float deltaTime, bool recaptured)
+        private void UpdateLook(float deltaTime, bool pointerCaptured, bool aiming)
         {
             bool pointerLook = look.activeControl?.device is Pointer;
-            if (pointerLook && lockCursor && (Cursor.lockState != CursorLockMode.Locked || recaptured))
+            if (pointerLook && !pointerCaptured)
                 return;
 
             Vector2 lookInput = look.ReadValue<Vector2>();
             float lookScale = pointerLook ? mouseSensitivity : stickSensitivity * deltaTime;
             lookInput.y *= invertVerticalLook ? 1f : -1f;
-            orbitCamera.AddLook(lookInput * lookScale);
+            orbitCamera.AddLook(lookInput * (aiming ? lookScale * aimLookScale : lookScale));
         }
 
         private void CaptureCursor()

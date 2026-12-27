@@ -1,4 +1,5 @@
 using System;
+using ReadyOrNot.Characters;
 using UnityEngine;
 
 namespace ReadyOrNot.Player
@@ -23,6 +24,12 @@ namespace ReadyOrNot.Player
         [Tooltip("How fast the character model turns to face actual travel, in degrees per second.")]
         [SerializeField, Min(0f)] private float turnSpeed = 900f;
 
+        [Header("Aiming")]
+        [Tooltip("Fraction of walk speed used while holding aim.")]
+        [SerializeField, Range(0.1f, 1f)] private float aimMoveScale = 0.65f;
+        [Tooltip("How long a kit that turns to aim holds its shot direction after hip-firing.")]
+        [SerializeField, Min(0f)] private float hipFireFacingTime = 0.24f;
+
         [Header("Ground")]
         [Tooltip("Layers that can support the character. Slope Limit and Step Offset are on the Character Controller.")]
         [SerializeField] private LayerMask groundLayers = Physics.DefaultRaycastLayers;
@@ -43,6 +50,7 @@ namespace ReadyOrNot.Player
 
         private const float GroundHoldSpeed = 2f;
         private CharacterController body;
+        private CharacterInstance character;
         private RaycastHit[] groundHits = new RaycastHit[8];
         private Vector3 planarVelocity;
         private float verticalSpeed;
@@ -52,6 +60,8 @@ namespace ReadyOrNot.Player
         private float knockbackDuration;
         private float knockbackRemaining;
         private float controlLockRemaining;
+        private Quaternion shotHeading;
+        private float shotFacingRemaining;
 
         public bool IsGrounded { get; private set; }
         public Vector3 GroundNormal { get; private set; } = Vector3.up;
@@ -60,12 +70,29 @@ namespace ReadyOrNot.Player
         public bool IsSprinting { get; private set; }
         public bool ControlsLocked => controlLockRemaining > 0f;
 
-        private void Awake() => body = GetComponent<CharacterController>();
+        private bool TurnToAim => character != null && character.Kit != null && character.Kit.TurnToAim;
+
+        private void Awake()
+        {
+            body = GetComponent<CharacterController>();
+            character = GetComponent<CharacterInstance>();
+        }
 
         internal void ResetHitReaction()
         {
             knockbackRemaining = 0f;
             controlLockRemaining = 0f;
+            shotFacingRemaining = 0f;
+        }
+
+        internal void ReactToBasicAttack(Vector3 direction)
+        {
+            if (!TurnToAim)
+                return;
+
+            direction.y = 0f;
+            shotHeading = direction.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(direction) : transform.rotation;
+            shotFacingRemaining = hipFireFacingTime;
         }
 
         /// <summary>Push horizontally with an optional upward hop and suppress movement input during hit stun.</summary>
@@ -80,13 +107,16 @@ namespace ReadyOrNot.Player
                 verticalSpeed = Mathf.Max(verticalSpeed, Mathf.Sqrt(2f * gravity * liftHeight));
 
             controlLockRemaining = Mathf.Max(controlLockRemaining, stunDuration);
+            if (stunDuration > 0f)
+                shotFacingRemaining = 0f;
             planarVelocity = Vector3.zero;
             jumpRemaining = 0f;
             coyoteRemaining = 0f;
         }
 
         /// <summary>Advance the motor once per frame with camera-relative movement and a one-frame jump press.</summary>
-        public void Simulate(Vector2 move, float viewYaw, bool sprint, bool jumpPressed, float deltaTime)
+        public void Simulate(Vector2 move, float viewYaw, bool sprint, bool jumpPressed, float deltaTime,
+            bool aiming = false)
         {
             if (deltaTime <= 0f || !isActiveAndEnabled || !body.enabled)
                 return;
@@ -95,6 +125,7 @@ namespace ReadyOrNot.Player
             {
                 move = Vector2.zero;
                 jumpPressed = false;
+                aiming = false;
                 controlLockRemaining = Mathf.Max(0f, controlLockRemaining - deltaTime);
             }
 
@@ -109,9 +140,12 @@ namespace ReadyOrNot.Player
             jumpRemaining = jumpPressed ? jumpBufferTime : Mathf.Max(0f, jumpRemaining - deltaTime);
 
             move = Vector2.ClampMagnitude(move, 1f);
-            IsSprinting = sprint && move.sqrMagnitude > 0f;
-            Vector3 desiredVelocity = Quaternion.Euler(0f, viewYaw, 0f) *
-                new Vector3(move.x, 0f, move.y) * (sprint ? sprintSpeed : walkSpeed);
+            bool facingShot = shotFacingRemaining > 0f;
+            shotFacingRemaining = Mathf.Max(0f, shotFacingRemaining - deltaTime);
+            IsSprinting = sprint && !aiming && !facingShot && move.sqrMagnitude > 0f;
+            float targetSpeed = IsSprinting ? sprintSpeed : walkSpeed * (aiming ? aimMoveScale : 1f);
+            Quaternion viewHeading = Quaternion.Euler(0f, viewYaw, 0f);
+            Vector3 desiredVelocity = viewHeading * new Vector3(move.x, 0f, move.y) * targetSpeed;
             UpdatePlanarVelocity(desiredVelocity, startedGrounded, deltaTime);
 
             bool jumped = jumpHeight > 0f && (jumpPressed || jumpRemaining > 0f) &&
@@ -170,12 +204,16 @@ namespace ReadyOrNot.Player
 
             Velocity = (transform.position - start) / deltaTime;
             Vector3 travel = new Vector3(Velocity.x, 0f, Velocity.z);
-            if (move.sqrMagnitude > 0.001f && travel.sqrMagnitude > 0.01f)
-            {
-                Quaternion heading = Quaternion.LookRotation(travel);
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, heading, turnSpeed * deltaTime);
-            }
+            if (aiming && TurnToAim)
+                TurnToward(viewHeading, deltaTime);
+            else if (facingShot)
+                TurnToward(shotHeading, deltaTime);
+            else if (move.sqrMagnitude > 0.001f && travel.sqrMagnitude > 0.01f)
+                TurnToward(Quaternion.LookRotation(travel), deltaTime);
         }
+
+        private void TurnToward(Quaternion heading, float deltaTime) =>
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, heading, turnSpeed * deltaTime);
 
         private void UpdatePlanarVelocity(Vector3 desiredVelocity, bool grounded, float deltaTime)
         {

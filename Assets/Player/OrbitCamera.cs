@@ -21,6 +21,12 @@ namespace ReadyOrNot.Player
         [Tooltip("Starting vertical angle. Positive angles look down.")]
         [SerializeField, Range(-85f, 85f)] private float startingPitch = 6f;
 
+        [Header("Aim")]
+        [SerializeField, Min(0.1f)] private float aimDistance = 2.45f;
+        [SerializeField, Range(0.25f, 1f)] private float aimFovScale = 0.78f;
+        [SerializeField, Min(0.01f)] private float aimBlendTime = 0.16f;
+        [SerializeField] private CanvasGroup aimReticle;
+
         [Header("Look Limits")]
         [SerializeField, Range(-85f, 85f)] private float minimumPitch = -60f;
         [SerializeField, Range(-85f, 85f)] private float maximumPitch = 65f;
@@ -45,6 +51,9 @@ namespace ReadyOrNot.Player
         private Collider[] overlaps = new Collider[8];
         private float pitch;
         private float currentDistance;
+        private float normalFov;
+        private float aimBlend;
+        private bool aiming;
         private bool placed;
         private bool visualHidden;
 
@@ -55,6 +64,7 @@ namespace ReadyOrNot.Player
         private void Awake()
         {
             view = GetComponent<Camera>();
+            normalFov = view.fieldOfView;
             if (target != null)
                 character = target.GetComponent<CharacterInstance>();
             Yaw = target != null ? target.eulerAngles.y : transform.eulerAngles.y;
@@ -66,8 +76,15 @@ namespace ReadyOrNot.Player
         private void OnDisable()
         {
             placed = false;
+            aiming = false;
+            aimBlend = 0f;
+            view.fieldOfView = normalFov;
+            if (aimReticle != null)
+                aimReticle.alpha = 0f;
             UpdateVisual(false);
         }
+
+        public void SetAiming(bool value) => aiming = value;
 
         /// <summary>Apply yaw and pitch deltas in degrees. The input source owns sensitivity and inversion.</summary>
         public void AddLook(Vector2 degrees)
@@ -81,9 +98,16 @@ namespace ReadyOrNot.Player
             if (target == null)
                 return;
 
+            aimBlend = Mathf.MoveTowards(aimBlend, aiming ? 1f : 0f, Time.deltaTime / aimBlendTime);
+            float zoom = Mathf.SmoothStep(0f, 1f, aimBlend);
+            view.fieldOfView = Mathf.Lerp(normalFov, normalFov * aimFovScale, zoom);
+            if (aimReticle != null)
+                aimReticle.alpha = zoom;
+
             Quaternion rotation = Quaternion.Euler(pitch, Yaw, 0f);
             Vector3 pivot = target.position + Vector3.up * pivotHeight;
-            Vector3 offset = rotation * new Vector3(shoulderOffset, 0f, -followDistance);
+            float distance = Mathf.Lerp(followDistance, aimDistance, zoom);
+            Vector3 offset = rotation * new Vector3(shoulderOffset, 0f, -distance);
             float preferredDistance = offset.magnitude;
             Vector3 boomDirection = offset / preferredDistance;
             float nearHeight = view.nearClipPlane * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * 0.5f);

@@ -134,6 +134,7 @@ namespace ReadyOrNot.Characters
                 return false;
             }
 
+            motor.ReactToBasicAttack(context.Direction);
             Combat.EnterCombat();
             BasicAttackPerformed?.Invoke(context);
             return true;

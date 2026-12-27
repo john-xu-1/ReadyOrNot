@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.ProjectileAttack
   cooldown: 0.5
   projectilePrefab: {fileID: 851449527263367839, guid: 8f0125d1333d44d2595c8d4fc74b4b2e, type: 3}
-  speed: 28
-  lifetime: 2
+  speed: 20
+  lifetime: 20
   hitReaction:
     distance: 2
     duration: 0.22
