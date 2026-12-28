@@ -21,6 +21,8 @@ namespace ReadyOrNot.Characters
         [SerializeField] private GameObject modelPrefab;
         [Tooltip("Shared locomotion settings for models with compatible rigs.")]
         [SerializeField] private CharacterModelType modelType;
+        [Tooltip("Optional clip overrides for this kit's shared Animator Controller.")]
+        [SerializeField] private AnimatorOverrideController animationOverride;
 
         [Tooltip("Starting values for each encounter, authored on this asset and read-only to gameplay code.")]
         [SerializeField] private CharacterStats baseStats = new CharacterStats(10, 100, 5);
@@ -40,11 +42,20 @@ namespace ReadyOrNot.Characters
 
         public GameObject ModelPrefab => modelPrefab;
         public CharacterModelType ModelType => modelType;
+        public AnimatorOverrideController AnimationOverride => animationOverride;
         public CharacterStats BaseStats => baseStats;
         public string AttackOriginName => attackOriginName;
         public bool TurnToAim => turnToAim;
-        public RuntimeAnimatorController AnimatorController =>
-            modelType != null ? modelType.LocomotionController : animatorController;
+        public RuntimeAnimatorController AnimatorController
+        {
+            get
+            {
+                if (animationOverride != null)
+                    return animationOverride;
+
+                return modelType != null ? modelType.LocomotionController : animatorController;
+            }
+        }
         public float MoveReferenceSpeed =>
             modelType != null ? modelType.MoveReferenceSpeed : moveReferenceSpeed;
         public float MovePlaybackAtReferenceSpeed =>

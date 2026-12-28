@@ -115,6 +115,10 @@ PrefabInstance:
       value: Director Model
       objectReference: {fileID: 0}
     - target: {fileID: 5866666021909216657, guid: a7d08b02cd4d6498ca46ec33908adde7, type: 3}
+      propertyPath: m_Controller
+      value:
+      objectReference: {fileID: 22100000, guid: 2cf7d104e598b4479a336c63f75bd44f, type: 2}
+    - target: {fileID: 5866666021909216657, guid: a7d08b02cd4d6498ca46ec33908adde7, type: 3}
       propertyPath: m_ApplyRootMotion
       value: 0
       objectReference: {fileID: 0}

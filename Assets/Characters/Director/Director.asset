@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.CharacterKit
   modelPrefab: {fileID: 8874410289672523320, guid: 126e10ac73a68477d9299264d95e9968, type: 3}
   modelType: {fileID: 11400000, guid: d5f37301f3cbc42928e7b2d3d6d733e5, type: 2}
+  animationOverride: {fileID: 22100000, guid: 2cf7d104e598b4479a336c63f75bd44f, type: 2}
   baseStats:
     attack: 10
     maxHealth: 100

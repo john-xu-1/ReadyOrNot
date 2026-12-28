@@ -1,57 +1,36 @@
-# Character kits
+# Character assets
+
+| Find | Folder |
+| --- | --- |
+| Tall Male model type and shared Animator Controller | [Shared/Tall Male](<Shared/Tall Male>) |
+| Shared idle, walk, sprint, and the rest pose used by placeholder states | [Tall Male/Animation/Locomotion](<Shared/Tall Male/Animation/Locomotion>) |
+| Shared upper-body mask and basic attack clip slot | [Tall Male/Animation/Actions](<Shared/Tall Male/Animation/Actions>) |
+| Earlier movement clip kept for reference | [Tall Male/Animation/Reference](<Shared/Tall Male/Animation/Reference>) |
+| Director kit, playable prefab, abilities, and animation overrides | [Director](Director) |
+| Dummy kit, model, and sword ability | [Dummy](Dummy) |
+
+The Humanoid Avatars live inside the imported FBXs. Expand [Director's ScribbleSuit FBX](Director/Rig/ScribbleSuit.fbx) or the [dummy's UnityDummy FBX](Dummy/Rig/UnityDummy.fbx) in Unity's Project window to find the Avatar. Select the FBX and use **Rig → Configure** to edit its mapping. The corresponding **Model** folder holds the prefab that mounts onto the player rig. See the [Tall Male rigging guide](../../Docs/TallMaleRigging.md) for the export and import checklist.
 
 ## Add a character
 
-1. Make a model prefab with its origin at the character's feet and its forward direction along local +Z. Put any Animator, bone attachments, or model-specific scripts in that prefab. The player rig supplies the movement collider.
-2. Create an asset from **Create > Characters > Character Kit**. Assign the model prefab and fill in **Attack**, **Max Health**, and **Defense**.
-3. Assign the kit in **Character Instance** on the Player Rig's **Player** child or on **Multiplayer Player**. Set it on a scene instance or a prefab variant if you need different characters. The model mounts during Play Mode.
+1. Keep the source rig in that character's **Rig** folder. Build the model prefab in **Model** with its origin at the feet and forward along local +Z. Put bone attachments and model-specific scripts on the prefab. The player rig supplies the movement collider.
+2. Create a **Character Kit** under **Create → Characters → Character Kit**. Assign the model prefab, its shared **Model Type**, its base stats, and its abilities.
+3. Assign the kit in **Character Instance** on the Player Rig's **Player** child or on **Multiplayer Player**. Use a scene instance or a player prefab variant to choose a kit.
 
-## Extend the shared rig
+## Edit animations
 
-The Default Character Kit uses the **UnityDummy Model** prefab. Edit that wrapper to add model-specific attachments or change Animator settings. Shared components can use `CharacterInstance.Model` and `CharacterInstance.Animator` after initialization.
+Open [Tall Male Animator](<Shared/Tall Male/Animation/Tall Male Animator.controller>) to edit shared states and transitions. Select a state and assign the clip under **Motion**. Assign clips for **Idle**, **Move**, **Sprint**, **Jump**, **Fall**, **Land**, and **Hit Reaction** in **Locomotion**. Use Humanoid, in-place clips so the motor can supply movement and rotation. The **Tall Male** asset supplies the reference speed and playback multiplier for the whole group.
 
-### Animator workflow
+Create character-specific clips in that character's **Animation** folder. Director's [Head Shot clip](<Director/Animation/Director Head Shot.anim>) is assigned through [Director Animator](<Director/Animation/Director Animator.overrideController>) to the **Actions → Basic Attack** state. Open [Director Model](<Director/Model/Director Model.prefab>) in Prefab Mode and select **Director Head Shot** in the Animation window to key it.
 
-1. Double-click **Assets/Characters/Animations/Character Animator.controller** to open its graph in the Animator window. UnityDummy's **Animator** component uses this controller.
-2. Select a state and assign your clip to **Motion** in the Inspector. Click a transition arrow to change its conditions, duration, exit time, or interruption settings.
-3. To give another character different transitions, duplicate the full **Animator Controller** asset and edit the copy. Assign it to **Animator Controller** on that character's kit, or set it on the model prefab's Animator. The kit field takes precedence when assigned.
+| Parameter | Purpose |
+| --- | --- |
+| `Speed` | Horizontal speed in meters per second. |
+| `MovePlaybackSpeed` | Playback multiplier derived from ground speed. |
+| `Grounded`, `Rising`, `AirTime` | Motor state used for jump, fall, and land transitions. |
+| `Sprinting`, `Stunned` | Movement mode and hit-stun state. |
+| `BasicAttack` | Animation trigger for an accepted basic attack on a kit with an animation override. |
 
-| Add in this order | State | Clip |
-| --- | --- | --- |
-| 1 | Idle | Relaxed standing loop. |
-| 2 | Move | In-place jog or run loop for normal movement. |
-| 3 | Sprint | Faster in-place run loop for sprinting. |
-| 4 | Jump | Short takeoff and rise. |
-| 5 | Fall | Loop with a neutral midair pose. |
-| 6 | Land | Short foot contact and recovery. |
-| 7 | Hit Reaction | Quick recoil that works with the knockback and stun. |
+## Combat references
 
-Import matching clips as Humanoid for UnityDummy. Enable **Loop Time** for Idle, Move, Sprint, and Fall. Keep Jump, Land, and Hit Reaction as one-shots. Use in-place clips so the character motor supplies world movement and turning.
-
-**UnityDummy Rest Pose** stores the Humanoid body height and rest pose. Unfilled states use it to keep the feet at the model's origin. When creating a clip inside Unity, duplicate this reference so the clip starts with grounded body keys.
-
-Both player rigs have a **Character Animation** component that sends these parameters to the model's Animator. Custom controllers can use whichever parameters they need. Keep **Apply Root Motion** off while Character Motor drives movement.
-
-| Parameter | Type | Meaning |
-| --- | --- | --- |
-| `Speed` | Float | Horizontal speed in meters per second. |
-| `MovePlaybackSpeed` | Float | Speed multiplier for the Move clip. |
-| `Grounded` | Bool | The motor has ground contact. |
-| `Rising` | Bool | The motor is moving upward from a jump or push. |
-| `AirTime` | Float | Seconds since the last ground contact. |
-| `Sprinting` | Bool | The player requested sprint movement. |
-| `Stunned` | Bool | Hit stun is active. |
-
-In the kit's **Move Animation** settings, **Move Reference Speed** and **Move Playback At Reference Speed** calibrate the gait. The default Move loop plays at 3.4× when the player moves at 8 m/s and 1.7× at 4 m/s. For a custom Animator Controller, set the Move state's base speed to 1 and select `MovePlaybackSpeed` as its speed multiplier.
-
-The orbit camera hides the model's renderers at close range. The model hierarchy remains active for animation and attached components.
-
-## Use stats in gameplay
-
-- `CharacterInstance.BaseStats` is a read-only snapshot of the authored stats. Edit base values on the kit asset in the Inspector.
-- Call `character.Combat.EnterCombat()` when an encounter starts. In combat, `CurrentStats` contains the effective attack, max HP, and defense. `CurrentHealth` tracks HP separately.
-- Use `SetModifier("source", attack: 5, defense: -2)` for a buff or debuff. Reusing the source replaces its previous values. Use `RemoveModifier("source")` to remove just that modifier. Different sources stack.
-- Use `ApplyDamage` for resolved HP loss and `Heal` to restore HP. Increasing maximum HP leaves current HP at its existing value. Lowering maximum HP clamps current HP.
-- `Changed` lets animation or UI components react to combat state, stats, or HP. `ExitCombat()` clears modifiers and restores base stats and full HP. Calls that change stats or HP apply only during combat.
-
-Combat stats belong to each character instance. The multiplayer host runs combat and syncs effective stats, HP, and hit stun to guests. Put new multiplayer combat rules on the host so each player sees the same result.
+The kit defines its level-one stats and maps inputs to abilities. `Combatant.Combat` exposes current level-scaled stats and health. Ability assets choose their damage-scaling stat and percentage. The server resolves combat and publishes level, health, stun, and animation state for multiplayer actors.
