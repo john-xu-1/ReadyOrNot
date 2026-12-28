@@ -34,6 +34,7 @@ namespace ReadyOrNot.Characters
             if (source.IsSpawned)
                 projectile.NetworkObject.Spawn();
 
+            projectile.PlaySpawnEffect();
             return true;
         }
     }
