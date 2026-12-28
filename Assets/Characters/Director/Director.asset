@@ -15,6 +15,12 @@ MonoBehaviour:
   modelPrefab: {fileID: 8874410289672523320, guid: 126e10ac73a68477d9299264d95e9968, type: 3}
   modelType: {fileID: 11400000, guid: d5f37301f3cbc42928e7b2d3d6d733e5, type: 2}
   animationOverride: {fileID: 22100000, guid: 2cf7d104e598b4479a336c63f75bd44f, type: 2}
+  abilityAnimations:
+  - action: Attack
+    state: Director Basic Attack
+    clip: {fileID: 7400000, guid: 7f9c97a4c00404bb09c5f30de2a05165, type: 2}
+    chainAtFrame: 52
+    repeatFromFrame: 25
   baseStats:
     attack: 10
     maxHealth: 100
@@ -24,7 +30,8 @@ MonoBehaviour:
     damageBonusPercent: 0
   basicAttack: {fileID: 11400000, guid: 52892c19834054aa7928465be8865de7, type: 2}
   additionalAbilities: []
-  attackOriginName: ScribbleHeadSocket
+  projectileFirePoint: ScribbleSuitRig/Root/Hips/Spine/Chest/UpperChest/RightShoulder/RightUpperArm/RightLowerArm/RightHand/RightIndexProximal/RightIndexIntermediate/RightIndexDistal/Right
+    Index Fire Point
   turnToAim: 1
   animatorController: {fileID: 0}
   moveReferenceSpeed: 8

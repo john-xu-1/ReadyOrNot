@@ -185,10 +185,12 @@ namespace ReadyOrNot.Multiplayer
                 serverJump = true;
         }
 
-        private void RequestAbility(string action, Vector3 direction) => UseAbilityRpc(action, direction);
+        private void RequestAbility(string action, Vector3 direction, Vector3 aimPoint) =>
+            UseAbilityRpc(action, direction, aimPoint);
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void UseAbilityRpc(string action, Vector3 direction) => combatant.TryUseAbility(action, direction);
+        private void UseAbilityRpc(string action, Vector3 direction, Vector3 aimPoint) =>
+            combatant.TryUseAbility(action, direction, aimPoint: aimPoint);
 
         private void RequestDoor()
         {

@@ -36,12 +36,13 @@ namespace ReadyOrNot.Characters
 
         private readonly NetworkVariable<CombatSnapshot> snapshot = new();
         private readonly Dictionary<CharacterAbility, double> readyTimes = new();
+        private readonly Queue<(CharacterAbility Ability, AbilityContext Context)> releasesAfterPose = new();
         private CharacterInstance character;
         private CharacterAnimation animationDriver;
         private CharacterController body;
         private CharacterMotor motor;
-        private (CharacterAbility Ability, AbilityContext Context)? pendingBasicAttack;
-        private bool basicAttackArmed;
+        private (CharacterAbility Ability, AbilityContext Context, int State)? pendingRelease;
+        private bool releaseArmed;
 
         internal static IReadOnlyList<Combatant> Active => active;
         public CombatTeam Team => team;
@@ -82,7 +83,8 @@ namespace ReadyOrNot.Characters
 
         private void OnDisable()
         {
-            CancelBasicAttack();
+            CancelAbilityRelease();
+            releasesAfterPose.Clear();
             active.Remove(this);
         }
 
@@ -100,7 +102,8 @@ namespace ReadyOrNot.Characters
         public override void OnNetworkDespawn()
         {
             snapshot.OnValueChanged -= ReceiveState;
-            CancelBasicAttack();
+            CancelAbilityRelease();
+            releasesAfterPose.Clear();
             readyTimes.Clear();
             motor.ResetHitReaction();
             Combat.ExitCombat();
@@ -108,6 +111,13 @@ namespace ReadyOrNot.Characters
 
         private void LateUpdate()
         {
+            // The Animator can dispatch events before writing the current frame's bone transforms.
+            while (releasesAfterPose.TryDequeue(out var release))
+            {
+                if (HasCombatAuthority && !ControlsLocked && release.Ability.TryExecute(release.Context))
+                    ReportAbilityPerformed(release.Context);
+            }
+
             if (IsSpawned && IsServer)
                 PublishState();
         }
@@ -141,72 +151,94 @@ namespace ReadyOrNot.Characters
             return true;
         }
 
-        public bool TryUseAbility(string action, Vector3 direction, Combatant target = null)
+        public bool TryUseAbility(string action, Vector3 direction, Combatant target = null, Vector3? aimPoint = null)
         {
             float lengthSquared = direction.sqrMagnitude;
             if (!HasCombatAuthority || !isActiveAndEnabled || ControlsLocked ||
                 !float.IsFinite(lengthSquared) || lengthSquared < 0.0001f)
                 return false;
 
+            var context = new AbilityContext(action, this, direction.normalized, target, aimPoint);
             CharacterAbility ability = GetAbility(action);
-            double now = Time.timeAsDouble;
-            if (ability == null || (readyTimes.TryGetValue(ability, out double readyTime) && now < readyTime))
+            if (ability == null)
                 return false;
 
-            var context = new AbilityContext(action, this, direction.normalized, target);
-            if (!ability.CanStart(context))
-                return false;
+            if (action == CharacterAbility.BasicAttackAction)
+                motor.RequestShotFacing();
 
-            bool basic = action == CharacterAbility.BasicAttackAction;
-            if (basic && ability.SpawnsEntities)
+            AbilityAnimation animation = character?.Kit?.GetAbilityAnimation(action);
+            if (animation != null)
+                return animationDriver != null && animationDriver.TryQueueAbility(context, animation);
+
+            if (action == CharacterAbility.BasicAttackAction && ability.SpawnsEntities)
             {
-                if (pendingBasicAttack.HasValue || animationDriver == null || !animationDriver.CanPlayBasicAttack)
+                if (pendingRelease.HasValue || animationDriver == null || !animationDriver.CanPlayBasicAttack)
                     return false;
 
-                readyTimes[ability] = now + ability.Cooldown;
-                pendingBasicAttack = (ability, context);
-                Combat.EnterCombat();
-                StartBasicAttack(context);
-                return true;
+                return TryStartAbility(context, CharacterAnimation.BasicAttackState);
             }
 
-            readyTimes[ability] = now + ability.Cooldown;
-            if (!ability.TryExecute(context))
+            return TryStartAbility(context);
+        }
+
+        internal bool CanStartAbility(AbilityContext context)
+        {
+            CharacterAbility ability = GetAbility(context.Action);
+            return HasCombatAuthority && isActiveAndEnabled && !ControlsLocked && ability != null &&
+                (!readyTimes.TryGetValue(ability, out double readyTime) || Time.timeAsDouble >= readyTime) &&
+                ability.CanStart(context);
+        }
+
+        internal bool TryStartAbility(AbilityContext context, int releaseState = 0)
+        {
+            if (!CanStartAbility(context))
+                return false;
+
+            CharacterAbility ability = GetAbility(context.Action);
+            bool waitsForEvent = releaseState != 0 && ability.SpawnsEntities;
+            if (waitsForEvent && pendingRelease.HasValue)
+                return false;
+
+            readyTimes[ability] = Time.timeAsDouble + ability.Cooldown;
+            if (waitsForEvent)
+                pendingRelease = (ability, context, releaseState);
+            else if (!ability.TryExecute(context))
             {
                 readyTimes.Remove(ability);
                 return false;
             }
 
             Combat.EnterCombat();
-            if (basic)
+            if (context.Action == CharacterAbility.BasicAttackAction)
                 StartBasicAttack(context);
-            ReportAbilityPerformed(context);
+            if (!waitsForEvent)
+                ReportAbilityPerformed(context);
             return true;
         }
 
         private void StartBasicAttack(AbilityContext context)
         {
-            motor.ReactToBasicAttack(context.Direction);
+            motor.RequestShotFacing();
             BasicAttackStarted?.Invoke(context);
         }
 
-        internal void ArmBasicAttack() => basicAttackArmed = pendingBasicAttack.HasValue;
+        internal void ArmAbilityRelease() => releaseArmed = pendingRelease.HasValue;
 
-        internal void CancelBasicAttack()
+        internal void CancelAbilityRelease()
         {
-            pendingBasicAttack = null;
-            basicAttackArmed = false;
+            pendingRelease = null;
+            releaseArmed = false;
         }
 
-        internal void ReleaseBasicAttack()
+        internal void ReleaseAbility(int state, string action = null)
         {
-            if (!basicAttackArmed || pendingBasicAttack is not { } attack)
+            if (!releaseArmed || pendingRelease is not { } attack || attack.State != state ||
+                (action != null && attack.Context.Action != action))
                 return;
 
-            // Consume the release before executing so duplicate events cannot spawn another entity.
-            CancelBasicAttack();
-            if (HasCombatAuthority && isActiveAndEnabled && !ControlsLocked && attack.Ability.TryExecute(attack.Context))
-                ReportAbilityPerformed(attack.Context);
+            // Consume the event now so duplicate markers cannot queue another release.
+            CancelAbilityRelease();
+            releasesAfterPose.Enqueue((attack.Ability, attack.Context));
         }
 
         private void ReportAbilityPerformed(AbilityContext context)
@@ -234,7 +266,7 @@ namespace ReadyOrNot.Characters
             if (reaction.HasEffect)
                 motor.ApplyKnockback(direction, reaction.Distance, reaction.Duration, reaction.Stun, reaction.Lift);
             if (ControlsLocked)
-                CancelBasicAttack();
+                CancelAbilityRelease();
             return true;
         }
     }

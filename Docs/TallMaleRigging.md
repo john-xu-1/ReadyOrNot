@@ -13,7 +13,7 @@ The dummy and Director both reference the [Tall Male model type](<../Assets/Char
 
 - Map the anatomical chain for the pelvis, spine, and head, plus both upper arms, forearms, hands, thighs, shins, and feet. Place the mapped foot joints at the ankles, with the shoes correctly skinned to the foot bones and any toe joints. Where present, map the optional chest, neck, shoulder, and toe bones to their corresponding slots.
 - Keep the knee and elbow bend directions natural and consistent across both sides. Check the sole position and knee bend on the shared walk, since a valid Avatar can still have shoe weighting or ankle placement that produces visible sliding or float.
-- Make accessories follow their anatomical attachment point. For Director, the scribbled head and its projectile launch use `ScribbleHeadSocket` under the mapped Head bone. Extra sockets belong in the transform hierarchy outside the Humanoid mapping. If the FBX uses **Optimize Game Objects**, expose any sockets that gameplay finds by name.
+- Make accessories follow their anatomical attachment point. Director's head mesh uses `ScribbleHeadSocket` under the mapped Head bone. Director's projectile fire point is an empty child of `RightIndexDistal`, placed at the fingertip. Extra sockets belong in the transform hierarchy outside the Humanoid mapping. If the FBX uses **Optimize Game Objects**, expose the attachment bone and any socket transforms gameplay resolves.
 
 ## Unity import and hookup
 

@@ -29,6 +29,10 @@ namespace ReadyOrNot.Player
         [SerializeField, Range(0.1f, 1f)] private float aimMoveScale = 0.65f;
         [Tooltip("How long a kit that turns to aim holds its shot direction after hip-firing.")]
         [SerializeField, Min(0f)] private float hipFireFacingTime = 0.24f;
+        [Tooltip("Time in seconds used to turn toward travel.")]
+        [SerializeField, Min(0.01f)] private float facingBlendTime = 0.14f;
+        [Tooltip("Time in seconds used to turn toward the camera heading while firing or aiming.")]
+        [SerializeField, Min(0.01f)] private float aimFacingBlendTime = 0.09f;
 
         [Header("Ground")]
         [Tooltip("Layers that can support the character. Slope Limit and Step Offset are on the Character Controller.")]
@@ -51,6 +55,7 @@ namespace ReadyOrNot.Player
         private const float GroundHoldSpeed = 2f;
         private CharacterController body;
         private CharacterInstance character;
+        private CharacterAnimation animationDriver;
         private RaycastHit[] groundHits = new RaycastHit[8];
         private Vector3 planarVelocity;
         private float verticalSpeed;
@@ -60,8 +65,8 @@ namespace ReadyOrNot.Player
         private float knockbackDuration;
         private float knockbackRemaining;
         private float controlLockRemaining;
-        private Quaternion shotHeading;
         private float shotFacingRemaining;
+        private float yawVelocity;
 
         public bool IsGrounded { get; private set; }
         public Vector3 GroundNormal { get; private set; } = Vector3.up;
@@ -76,6 +81,7 @@ namespace ReadyOrNot.Player
         {
             body = GetComponent<CharacterController>();
             character = GetComponent<CharacterInstance>();
+            animationDriver = GetComponent<CharacterAnimation>();
         }
 
         internal void ResetHitReaction()
@@ -83,16 +89,13 @@ namespace ReadyOrNot.Player
             knockbackRemaining = 0f;
             controlLockRemaining = 0f;
             shotFacingRemaining = 0f;
+            yawVelocity = 0f;
         }
 
-        internal void ReactToBasicAttack(Vector3 direction)
+        internal void RequestShotFacing()
         {
-            if (!TurnToAim)
-                return;
-
-            direction.y = 0f;
-            shotHeading = direction.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(direction) : transform.rotation;
-            shotFacingRemaining = hipFireFacingTime;
+            if (TurnToAim)
+                shotFacingRemaining = hipFireFacingTime;
         }
 
         /// <summary>Push horizontally with an optional upward hop and suppress movement input during hit stun.</summary>
@@ -121,7 +124,8 @@ namespace ReadyOrNot.Player
             if (deltaTime <= 0f || !isActiveAndEnabled || !body.enabled)
                 return;
 
-            if (ControlsLocked)
+            bool controlsLocked = ControlsLocked;
+            if (controlsLocked)
             {
                 move = Vector2.zero;
                 jumpPressed = false;
@@ -140,9 +144,10 @@ namespace ReadyOrNot.Player
             jumpRemaining = jumpPressed ? jumpBufferTime : Mathf.Max(0f, jumpRemaining - deltaTime);
 
             move = Vector2.ClampMagnitude(move, 1f);
-            bool facingShot = shotFacingRemaining > 0f;
+            bool facingShot = !controlsLocked && TurnToAim &&
+                (shotFacingRemaining > 0f || animationDriver?.IsPlayingBasicAttack == true);
             shotFacingRemaining = Mathf.Max(0f, shotFacingRemaining - deltaTime);
-            IsSprinting = sprint && !aiming && !facingShot && move.sqrMagnitude > 0f;
+            IsSprinting = sprint && !aiming && move.sqrMagnitude > 0f;
             float targetSpeed = IsSprinting ? sprintSpeed : walkSpeed * (aiming ? aimMoveScale : 1f);
             Quaternion viewHeading = Quaternion.Euler(0f, viewYaw, 0f);
             Vector3 desiredVelocity = viewHeading * new Vector3(move.x, 0f, move.y) * targetSpeed;
@@ -204,16 +209,26 @@ namespace ReadyOrNot.Player
 
             Velocity = (transform.position - start) / deltaTime;
             Vector3 travel = new Vector3(Velocity.x, 0f, Velocity.z);
-            if (aiming && TurnToAim)
-                TurnToward(viewHeading, deltaTime);
-            else if (facingShot)
-                TurnToward(shotHeading, deltaTime);
-            else if (move.sqrMagnitude > 0.001f && travel.sqrMagnitude > 0.01f)
-                TurnToward(Quaternion.LookRotation(travel), deltaTime);
+            bool moving = move.sqrMagnitude > 0.001f && travel.sqrMagnitude > 0.01f;
+            if (TurnToAim)
+                BlendFacing(travel, moving, viewYaw, aiming || facingShot, deltaTime);
+            else if (moving)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(travel), turnSpeed * deltaTime);
         }
 
-        private void TurnToward(Quaternion heading, float deltaTime) =>
-            transform.rotation = Quaternion.RotateTowards(transform.rotation, heading, turnSpeed * deltaTime);
+        private void BlendFacing(Vector3 travel, bool moving, float viewYaw, bool faceView, float deltaTime)
+        {
+            if (!moving && !faceView)
+            {
+                yawVelocity = 0f;
+                return;
+            }
+
+            float targetYaw = faceView ? viewYaw : Mathf.Atan2(travel.x, travel.z) * Mathf.Rad2Deg;
+            float blendTime = faceView ? aimFacingBlendTime : facingBlendTime;
+            float nextYaw = Mathf.SmoothDampAngle(transform.eulerAngles.y, targetYaw, ref yawVelocity, blendTime, turnSpeed, deltaTime);
+            transform.rotation = Quaternion.Euler(0f, nextYaw, 0f);
+        }
 
         private void UpdatePlanarVelocity(Vector3 desiredVelocity, bool grounded, float deltaTime)
         {

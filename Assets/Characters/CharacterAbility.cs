@@ -9,13 +9,15 @@ namespace ReadyOrNot.Characters
         public Combatant Source { get; }
         public Vector3 Direction { get; }
         public Combatant Target { get; }
+        public Vector3? AimPoint { get; }
 
-        internal AbilityContext(string action, Combatant source, Vector3 direction, Combatant target)
+        internal AbilityContext(string action, Combatant source, Vector3 direction, Combatant target, Vector3? aimPoint)
         {
             Action = action;
             Source = source;
             Direction = direction;
             Target = target;
+            AimPoint = aimPoint;
         }
     }
 

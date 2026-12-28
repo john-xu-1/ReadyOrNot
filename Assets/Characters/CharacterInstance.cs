@@ -40,7 +40,8 @@ namespace ReadyOrNot.Characters
                 if (kit.AnimatorController != null)
                     Animator.runtimeAnimatorController = kit.AnimatorController;
 
-                if (kit.GetAbility(CharacterAbility.BasicAttackAction)?.SpawnsEntities == true)
+                if (kit.AbilityAnimations.Length != 0 ||
+                    kit.GetAbility(CharacterAbility.BasicAttackAction)?.SpawnsEntities == true)
                 {
                     // Server-side release events must run even when the model is off camera.
                     Animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -49,10 +50,15 @@ namespace ReadyOrNot.Characters
                 }
             }
 
-            if (!string.IsNullOrEmpty(kit.AttackOriginName))
+            if (!string.IsNullOrWhiteSpace(kit.ProjectileFirePoint))
             {
-                AttackOrigin = Array.Find(Model.GetComponentsInChildren<Transform>(true),
-                    socket => socket.name == kit.AttackOriginName);
+                string socket = kit.ProjectileFirePoint.Trim();
+                AttackOrigin = Model.transform.Find(socket);
+                if (AttackOrigin == null && !socket.Contains('/'))
+                    AttackOrigin = Array.Find(Model.GetComponentsInChildren<Transform>(true), child => child.name == socket);
+
+                if (AttackOrigin == null)
+                    Debug.LogWarning($"Projectile fire point '{socket}' was not found on {kit.name}. Using the combatant center.", this);
             }
 
             modelRenderers = Model.GetComponentsInChildren<Renderer>(true);

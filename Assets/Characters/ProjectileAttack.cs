@@ -20,8 +20,16 @@ namespace ReadyOrNot.Characters
                 return false;
 
             Combatant source = context.Source;
-            CombatProjectile projectile = Instantiate(projectilePrefab, source.AttackOrigin,
-                Quaternion.LookRotation(context.Direction));
+            Vector3 origin = source.AttackOrigin;
+            Vector3 direction = context.Direction;
+            if (context.AimPoint is Vector3 aimPoint)
+            {
+                Vector3 offset = aimPoint - origin;
+                if (float.IsFinite(offset.sqrMagnitude) && Vector3.Dot(offset, direction) > 0.01f)
+                    direction = offset;
+            }
+
+            CombatProjectile projectile = Instantiate(projectilePrefab, origin, Quaternion.LookRotation(direction));
             projectile.Launch(CreateDamage(context), speed, lifetime, hitReaction);
             if (source.IsSpawned)
                 projectile.NetworkObject.Spawn();

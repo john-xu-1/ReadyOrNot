@@ -46,7 +46,7 @@ namespace ReadyOrNot.Player
 
         public event Action<Vector2, float, bool, bool, bool> MovementSampled;
         public event Action InteractPressed;
-        public event Action<string, Vector3> AbilityPressed;
+        public event Action<string, Vector3, Vector3> AbilityPressed;
 
         public bool ControlsLocked => combatant.ControlsLocked;
 
@@ -125,7 +125,10 @@ namespace ReadyOrNot.Player
                 (aim.activeControl?.device is not Pointer || pointerCaptured);
             orbitCamera.SetAiming(aiming);
             if (canControl)
+            {
                 UpdateLook(deltaTime, pointerCaptured, aiming);
+                QueueAbilityPresses(pointerCaptured);
+            }
 
             Vector2 movement = canControl ? move.ReadValue<Vector2>() : Vector2.zero;
             bool sprintHeld = canControl && sprint.IsPressed();
@@ -137,16 +140,20 @@ namespace ReadyOrNot.Player
 
             if (canControl && interact?.WasPressedThisFrame() == true)
                 InteractPressed?.Invoke();
+        }
 
-            if (ControlsLocked)
-                return;
-
+        private void QueueAbilityPresses(bool pointerCaptured)
+        {
             foreach (InputAction action in map.actions)
             {
-                if (action.type == InputActionType.Button && action.WasPressedThisFrame() &&
-                    (action.activeControl?.device is not Pointer || pointerCaptured) &&
-                    combatant.GetAbility(action.name) != null)
-                    queuedAbilities.Add(action.name);
+                if (action.type != InputActionType.Button || !action.WasPressedThisFrame() ||
+                    (action.activeControl?.device is Pointer && !pointerCaptured) ||
+                    combatant.GetAbility(action.name) == null)
+                    continue;
+
+                queuedAbilities.Add(action.name);
+                if (action.name == CharacterAbility.BasicAttackAction)
+                    motor.RequestShotFacing();
             }
         }
 
@@ -158,21 +165,21 @@ namespace ReadyOrNot.Player
             if (!ControlsLocked)
             {
                 // Use the camera pose after the current frame's look input and collision sweep.
-                Vector3 direction = AimAbility();
+                Vector3 direction = AimAbility(out Vector3 aimPoint);
                 for (int i = 0; i < queuedAbilities.Count; i++)
                 {
                     string action = queuedAbilities[i];
                     if (AbilityPressed != null)
-                        AbilityPressed.Invoke(action, direction);
+                        AbilityPressed.Invoke(action, direction, aimPoint);
                     else
-                        combatant.TryUseAbility(action, direction);
+                        combatant.TryUseAbility(action, direction, aimPoint: aimPoint);
                 }
             }
 
             queuedAbilities.Clear();
         }
 
-        private Vector3 AimAbility()
+        private Vector3 AimAbility(out Vector3 aimPoint)
         {
             Ray ray = orbitCamera.AimRay;
             float distance = 100f;
@@ -187,8 +194,14 @@ namespace ReadyOrNot.Player
                     distance = hit.distance;
             }
 
-            Vector3 offset = ray.GetPoint(distance) - combatant.AttackOrigin;
-            return Vector3.Dot(offset, ray.direction) > 0.01f ? offset.normalized : ray.direction;
+            Vector3 origin = combatant.AttackOrigin;
+            aimPoint = ray.GetPoint(distance);
+            Vector3 offset = aimPoint - origin;
+            if (Vector3.Dot(offset, ray.direction) > 0.01f)
+                return offset.normalized;
+
+            aimPoint = origin + ray.direction * 100f;
+            return ray.direction;
         }
 
         private void UpdateLook(float deltaTime, bool pointerCaptured, bool aiming)
