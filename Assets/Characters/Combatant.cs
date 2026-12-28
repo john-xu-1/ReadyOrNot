@@ -37,8 +37,11 @@ namespace ReadyOrNot.Characters
         private readonly NetworkVariable<CombatSnapshot> snapshot = new();
         private readonly Dictionary<CharacterAbility, double> readyTimes = new();
         private CharacterInstance character;
+        private CharacterAnimation animationDriver;
         private CharacterController body;
         private CharacterMotor motor;
+        private (CharacterAbility Ability, AbilityContext Context)? pendingBasicAttack;
+        private bool basicAttackArmed;
 
         internal static IReadOnlyList<Combatant> Active => active;
         public CombatTeam Team => team;
@@ -61,6 +64,7 @@ namespace ReadyOrNot.Characters
             ? character.AttackOrigin.position
             : HitCenter;
 
+        public event Action<AbilityContext> BasicAttackStarted;
         public event Action<AbilityContext> BasicAttackPerformed;
         public event Action<AbilityContext> AbilityPerformed;
 
@@ -69,13 +73,18 @@ namespace ReadyOrNot.Characters
             body = GetComponent<CharacterController>();
             motor = GetComponent<CharacterMotor>();
             character = GetComponent<CharacterInstance>();
+            animationDriver = GetComponent<CharacterAnimation>();
             CharacterKit kit = character?.Kit;
             Combat = new CharacterCombatStats(kit != null ? kit.BaseStats : baseStats, level);
         }
 
         private void OnEnable() => active.Add(this);
 
-        private void OnDisable() => active.Remove(this);
+        private void OnDisable()
+        {
+            CancelBasicAttack();
+            active.Remove(this);
+        }
 
         public override void OnNetworkSpawn()
         {
@@ -91,6 +100,7 @@ namespace ReadyOrNot.Characters
         public override void OnNetworkDespawn()
         {
             snapshot.OnValueChanged -= ReceiveState;
+            CancelBasicAttack();
             readyTimes.Clear();
             motor.ResetHitReaction();
             Combat.ExitCombat();
@@ -144,6 +154,22 @@ namespace ReadyOrNot.Characters
                 return false;
 
             var context = new AbilityContext(action, this, direction.normalized, target);
+            if (!ability.CanStart(context))
+                return false;
+
+            bool basic = action == CharacterAbility.BasicAttackAction;
+            if (basic && ability.SpawnsEntities)
+            {
+                if (pendingBasicAttack.HasValue || animationDriver == null || !animationDriver.CanPlayBasicAttack)
+                    return false;
+
+                readyTimes[ability] = now + ability.Cooldown;
+                pendingBasicAttack = (ability, context);
+                Combat.EnterCombat();
+                StartBasicAttack(context);
+                return true;
+            }
+
             readyTimes[ability] = now + ability.Cooldown;
             if (!ability.TryExecute(context))
             {
@@ -152,13 +178,42 @@ namespace ReadyOrNot.Characters
             }
 
             Combat.EnterCombat();
-            if (action == CharacterAbility.BasicAttackAction)
-            {
-                motor.ReactToBasicAttack(context.Direction);
-                BasicAttackPerformed?.Invoke(context);
-            }
-            AbilityPerformed?.Invoke(context);
+            if (basic)
+                StartBasicAttack(context);
+            ReportAbilityPerformed(context);
             return true;
+        }
+
+        private void StartBasicAttack(AbilityContext context)
+        {
+            motor.ReactToBasicAttack(context.Direction);
+            BasicAttackStarted?.Invoke(context);
+        }
+
+        internal void ArmBasicAttack() => basicAttackArmed = pendingBasicAttack.HasValue;
+
+        internal void CancelBasicAttack()
+        {
+            pendingBasicAttack = null;
+            basicAttackArmed = false;
+        }
+
+        internal void ReleaseBasicAttack()
+        {
+            if (!basicAttackArmed || pendingBasicAttack is not { } attack)
+                return;
+
+            // Consume the release before executing so duplicate events cannot spawn another entity.
+            CancelBasicAttack();
+            if (HasCombatAuthority && isActiveAndEnabled && !ControlsLocked && attack.Ability.TryExecute(attack.Context))
+                ReportAbilityPerformed(attack.Context);
+        }
+
+        private void ReportAbilityPerformed(AbilityContext context)
+        {
+            if (context.Action == CharacterAbility.BasicAttackAction)
+                BasicAttackPerformed?.Invoke(context);
+            AbilityPerformed?.Invoke(context);
         }
 
         public bool CanBeHitBy(CombatTeam attacker) => team != attacker && isActiveAndEnabled && IsAlive;
@@ -178,6 +233,8 @@ namespace ReadyOrNot.Characters
             Combat.ApplyDamage(damage);
             if (reaction.HasEffect)
                 motor.ApplyKnockback(direction, reaction.Distance, reaction.Duration, reaction.Stun, reaction.Lift);
+            if (ControlsLocked)
+                CancelBasicAttack();
             return true;
         }
     }

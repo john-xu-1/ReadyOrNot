@@ -10,6 +10,10 @@ namespace ReadyOrNot.Characters
         [SerializeField, Min(0.1f)] private float lifetime = 2f;
         [SerializeField] private HitReaction hitReaction;
 
+        public override bool SpawnsEntities => true;
+
+        public override bool CanStart(AbilityContext context) => projectilePrefab != null;
+
         public override bool TryExecute(AbilityContext context)
         {
             if (projectilePrefab == null)

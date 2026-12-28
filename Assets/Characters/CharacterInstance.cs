@@ -39,6 +39,14 @@ namespace ReadyOrNot.Characters
                     Animator.applyRootMotion = false;
                 if (kit.AnimatorController != null)
                     Animator.runtimeAnimatorController = kit.AnimatorController;
+
+                if (kit.GetAbility(CharacterAbility.BasicAttackAction)?.SpawnsEntities == true)
+                {
+                    // Server-side release events must run even when the model is off camera.
+                    Animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    if (!Animator.TryGetComponent<BasicAttackAnimationEvents>(out _))
+                        Animator.gameObject.AddComponent<BasicAttackAnimationEvents>();
+                }
             }
 
             if (!string.IsNullOrEmpty(kit.AttackOriginName))

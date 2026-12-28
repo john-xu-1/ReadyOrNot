@@ -45,6 +45,10 @@ namespace ReadyOrNot.Characters
         [SerializeField, Min(0f)] private float baseDamageMultiplier = 1f;
 
         public float Cooldown => Mathf.Max(0.01f, cooldown);
+        /// <summary>Spawning basic attacks execute at their animation event.</summary>
+        public virtual bool SpawnsEntities => false;
+
+        public virtual bool CanStart(AbilityContext context) => true;
 
         protected AbilityDamage CreateDamage(AbilityContext context)
         {

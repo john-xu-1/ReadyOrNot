@@ -28,6 +28,7 @@ namespace ReadyOrNot.Player
         private static readonly int AirTime = Animator.StringToHash("AirTime");
         private static readonly int MovePlaybackSpeed = Animator.StringToHash("MovePlaybackSpeed");
         private static readonly int BasicAttack = Animator.StringToHash("BasicAttack");
+        private static readonly int BasicAttackState = Animator.StringToHash("Actions.Basic Attack");
 
         private readonly Dictionary<int, AnimatorControllerParameterType> parameters = new();
         private CharacterInstance character;
@@ -38,6 +39,16 @@ namespace ReadyOrNot.Player
         private float airTime;
         private uint basicAttackSequence;
         private bool basicAttackQueued;
+        private int basicAttackStartFrame = -1;
+
+        internal bool CanPlayBasicAttack
+        {
+            get
+            {
+                Animator animator = character?.Animator;
+                return isActiveAndEnabled && animator != null && animator.fireEvents && GetBasicAttackLayer(animator) >= 0;
+            }
+        }
 
         private void Awake()
         {
@@ -49,20 +60,23 @@ namespace ReadyOrNot.Player
         private void OnEnable()
         {
             if (combatant != null)
-                combatant.BasicAttackPerformed += QueueBasicAttack;
+                combatant.BasicAttackStarted += QueueBasicAttack;
         }
 
         private void OnDisable()
         {
             if (combatant != null)
-                combatant.BasicAttackPerformed -= QueueBasicAttack;
+                combatant.BasicAttackStarted -= QueueBasicAttack;
 
+            combatant?.CancelBasicAttack();
             basicAttackQueued = false;
+            basicAttackStartFrame = -1;
         }
 
         private void QueueBasicAttack(AbilityContext context)
         {
-            if (character.Kit == null || character.Kit.AnimationOverride == null)
+            if (character.Kit == null ||
+                (character.Kit.AnimationOverride == null && combatant.Attack?.SpawnsEntities != true))
                 return;
 
             basicAttackSequence++;
@@ -130,9 +144,53 @@ namespace ReadyOrNot.Player
             if (basicAttackQueued)
             {
                 basicAttackQueued = false;
-                if (parameters.TryGetValue(BasicAttack, out var type) && type == AnimatorControllerParameterType.Trigger)
+                if (combatant?.Attack?.SpawnsEntities == true)
+                {
+                    int layer = GetBasicAttackLayer(animator);
+                    if (layer < 0)
+                    {
+                        combatant.CancelBasicAttack();
+                        return;
+                    }
+
+                    // A timed release always starts at frame zero, including when re-firing.
+                    animator.Play(BasicAttackState, layer, 0f);
+                    basicAttackStartFrame = Time.frameCount;
+                    combatant.ArmBasicAttack();
+                }
+                else if (parameters.TryGetValue(BasicAttack, out var type) && type == AnimatorControllerParameterType.Trigger)
                     animator.SetTrigger(BasicAttack);
             }
+        }
+
+        private void LateUpdate()
+        {
+            if (basicAttackQueued && combatant?.Attack?.SpawnsEntities == true && !CanPlayBasicAttack)
+            {
+                basicAttackQueued = false;
+                combatant?.CancelBasicAttack();
+            }
+
+            if (basicAttackStartFrame < 0 || Time.frameCount <= basicAttackStartFrame)
+                return;
+
+            Animator animator = character.Animator;
+            int layer = GetBasicAttackLayer(animator);
+            AnimatorStateInfo state = layer >= 0 ? animator.GetCurrentAnimatorStateInfo(layer) : default;
+            if (state.fullPathHash == BasicAttackState && state.normalizedTime < 1f)
+                return;
+
+            basicAttackStartFrame = -1;
+            combatant?.CancelBasicAttack();
+        }
+
+        private static int GetBasicAttackLayer(Animator animator)
+        {
+            if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null)
+                return -1;
+
+            int layer = animator.GetLayerIndex("Actions");
+            return layer >= 0 && animator.HasState(layer, BasicAttackState) ? layer : -1;
         }
 
         private void SetFloat(Animator animator, int hash, float value)

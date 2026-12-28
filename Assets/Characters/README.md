@@ -23,13 +23,17 @@ Open [Tall Male Animator](<Shared/Tall Male/Animation/Tall Male Animator.control
 
 Create character-specific clips in that character's **Animation** folder. Director's [Head Shot clip](<Director/Animation/Director Head Shot.anim>) is assigned through [Director Animator](<Director/Animation/Director Animator.overrideController>) to the **Actions → Basic Attack** state. Open [Director Model](<Director/Model/Director Model.prefab>) in Prefab Mode and select **Director Head Shot** in the Animation window to key it.
 
+Move the **SpawnBasicAttack** marker in the Animation window's Events track to choose the release frame. Director's marker starts at frame 12. Dummy's marker starts at frame 4 in the shared [Basic Attack Slot](<Shared/Tall Male/Animation/Actions/Basic Attack Slot.anim>). For a new clip, add an Animation Event and choose **SpawnBasicAttack** in its Function dropdown. The first marker reached releases the pending attack. A clip without the marker releases nothing.
+
+Set `SpawnsEntities` to `true` in ability classes that spawn an entity. When a kit maps that ability to Basic Attack, the cooldown starts on input and `TryExecute` runs at the release marker.
+
 | Parameter | Purpose |
 | --- | --- |
 | `Speed` | Horizontal speed in meters per second. |
 | `MovePlaybackSpeed` | Playback multiplier derived from ground speed. |
 | `Grounded`, `Rising`, `AirTime` | Motor state used for jump, fall, and land transitions. |
 | `Sprinting`, `Stunned` | Movement mode and hit-stun state. |
-| `BasicAttack` | Animation trigger for an accepted basic attack on a kit with an animation override. |
+| `BasicAttack` | Animation trigger for immediate basic attacks on kits with an animation override. Spawning attacks play **Actions → Basic Attack** from frame zero. |
 
 ## Combat references
 
