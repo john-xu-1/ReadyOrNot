@@ -36,7 +36,7 @@ MonoBehaviour:
     damageReductionPercent: 0
     damageBonusPercent: 0
   basicAttack: {fileID: 11400000, guid: 52892c19834054aa7928465be8865de7, type: 2}
-  eSkill: {fileID: 0}
+  eSkill: {fileID: 11400000, guid: 48ddd8af0902f4c89ac0a42f974b4f4e, type: 2}
   additionalAbilities: []
   projectileFirePoint: ScribbleSuitRig/Root/Hips/Spine/Chest/UpperChest/RightShoulder/RightUpperArm/RightLowerArm/RightHand/RightIndexProximal/RightIndexIntermediate/RightIndexDistal/Right
     Index Fire Point

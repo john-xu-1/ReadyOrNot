@@ -35,7 +35,7 @@ namespace ReadyOrNot.Characters
             EditorGUI.showMixedValue = false;
 
             line.y += LineHeight + EditorGUIUtility.standardVerticalSpacing;
-            EditorGUI.PropertyField(line, percent, new GUIContent("Percent"));
+            EditorGUI.PropertyField(line, percent, new GUIContent("Motion Value (%)"));
             EditorGUI.indentLevel--;
             EditorGUI.EndProperty();
         }

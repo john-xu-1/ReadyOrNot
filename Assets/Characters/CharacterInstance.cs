@@ -41,28 +41,37 @@ namespace ReadyOrNot.Characters
                     Animator.runtimeAnimatorController = kit.AnimatorController;
 
                 if ((kit.ModelType != null && kit.ModelType.ActionSlots.Length != 0) ||
-                    kit.GetAbility(CharacterAbility.BasicAttackAction)?.SpawnsEntities == true)
+                    kit.GetAbility(CharacterAbility.BasicAttackAction)?.WaitsForAnimationEvent == true)
                 {
                     // Server-side release events must run even when the model is off camera.
                     Animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-                    if (!Animator.TryGetComponent<BasicAttackAnimationEvents>(out _))
-                        Animator.gameObject.AddComponent<BasicAttackAnimationEvents>();
+                    if (!Animator.TryGetComponent<AbilityAnimationEvents>(out _))
+                        Animator.gameObject.AddComponent<AbilityAnimationEvents>();
                 }
             }
 
             if (!string.IsNullOrWhiteSpace(kit.ProjectileFirePoint))
             {
-                string socket = kit.ProjectileFirePoint.Trim();
-                AttackOrigin = Model.transform.Find(socket);
-                if (AttackOrigin == null && !socket.Contains('/'))
-                    AttackOrigin = Array.Find(Model.GetComponentsInChildren<Transform>(true), child => child.name == socket);
+                AttackOrigin = FindSocket(kit.ProjectileFirePoint);
 
                 if (AttackOrigin == null)
-                    Debug.LogWarning($"Projectile fire point '{socket}' was not found on {kit.name}. Using the combatant center.", this);
+                    Debug.LogWarning($"Projectile fire point '{kit.ProjectileFirePoint}' was not found on {kit.name}. Using the combatant center.", this);
             }
 
             modelRenderers = Model.GetComponentsInChildren<Renderer>(true);
             previousRenderingStates = new bool[modelRenderers.Length];
+        }
+
+        internal Transform FindSocket(string name)
+        {
+            if (Model == null || string.IsNullOrWhiteSpace(name))
+                return null;
+
+            string socket = name.Trim();
+            Transform match = Model.transform.Find(socket);
+            if (match == null && !socket.Contains('/'))
+                match = Array.Find(Model.GetComponentsInChildren<Transform>(true), child => child.name == socket);
+            return match;
         }
 
         internal void SetModelHidden(bool hide)

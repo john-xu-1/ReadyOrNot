@@ -1,16 +1,21 @@
 using UnityEngine;
+using UnityEngine.Scripting.APIUpdating;
 
 namespace ReadyOrNot.Characters
 {
-    [CreateAssetMenu(fileName = "Projectile Attack", menuName = "Characters/Attacks/Projectile")]
-    public sealed class ProjectileAttack : CharacterAbility
+    [MovedFrom(true, "ReadyOrNot.Characters", "Assembly-CSharp", "ProjectileAttack")]
+    [CreateAssetMenu(fileName = "Projectile Ability", menuName = "Characters/Abilities/Projectile")]
+    public sealed class ProjectileAbility : CharacterAbility
     {
+        [Header("Projectile")]
         [SerializeField] private CombatProjectile projectilePrefab;
+        [Tooltip("Optional model socket for this ability. Leave empty to use the kit's projectile fire point.")]
+        [SerializeField] private string launchSocket;
         [SerializeField, Min(0.1f)] private float speed = 28f;
         [SerializeField, Min(0.1f)] private float lifetime = 2f;
         [SerializeField] private HitReaction hitReaction;
 
-        public override bool SpawnsEntities => true;
+        protected override AbilityExecutionTiming DefaultExecutionTiming => AbilityExecutionTiming.OnAnimationEvent;
 
         public override bool CanStart(AbilityContext context) => projectilePrefab != null;
 
@@ -20,7 +25,7 @@ namespace ReadyOrNot.Characters
                 return false;
 
             Combatant source = context.Source;
-            Vector3 origin = source.AttackOrigin;
+            Vector3 origin = source.GetAbilityOrigin(launchSocket);
             Vector3 direction = context.Direction;
             if (context.AimPoint is Vector3 aimPoint)
             {

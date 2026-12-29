@@ -107,7 +107,7 @@ namespace ReadyOrNot.Player
         {
             if (character.Kit == null ||
                 character.Kit.GetAbilityAnimation(context.Action) != null ||
-                (character.Kit.AnimationOverride == null && combatant.Attack?.SpawnsEntities != true))
+                (character.Kit.AnimationOverride == null && combatant.Attack?.WaitsForAnimationEvent != true))
                 return;
 
             ResetAbilityPlayback();
@@ -199,7 +199,7 @@ namespace ReadyOrNot.Player
             {
                 basicAttackQueued = false;
                 RestoreActionLayer(animator);
-                if (combatant?.Attack?.SpawnsEntities == true)
+                if (combatant?.Attack?.WaitsForAnimationEvent == true)
                 {
                     int layer = GetActionLayer(animator, BasicAttackState);
                     if (layer < 0)
@@ -226,7 +226,7 @@ namespace ReadyOrNot.Player
         {
             FinishAbilityPlayback(character.Animator);
 
-            if (basicAttackQueued && combatant?.Attack?.SpawnsEntities == true && !CanPlayBasicAttack)
+            if (basicAttackQueued && combatant?.Attack?.WaitsForAnimationEvent == true && !CanPlayBasicAttack)
             {
                 basicAttackQueued = false;
                 combatant?.CancelAbilityRelease();
@@ -249,7 +249,8 @@ namespace ReadyOrNot.Player
         {
             Animator animator = character.Animator;
             int layer = GetActionLayer(animator, animation.StateHash);
-            if (!isActiveAndEnabled || layer < 0 || !animator.fireEvents)
+            if (!isActiveAndEnabled || layer < 0 ||
+                (!animator.fireEvents && combatant.GetAbility(context.Action)?.WaitsForAnimationEvent == true))
                 return false;
 
             if (activeAbility != null)
@@ -270,7 +271,8 @@ namespace ReadyOrNot.Player
         private bool StartAbility(Animator animator, int layer, AbilityContext context, AbilityAnimation animation,
             float offset = 0f)
         {
-            if (!combatant.CanStartAbility(context))
+            if ((!animator.fireEvents && combatant.GetAbility(context.Action)?.WaitsForAnimationEvent == true) ||
+                !combatant.CanStartAbility(context))
                 return false;
 
             ClearAbilityPlayback();
@@ -407,9 +409,13 @@ namespace ReadyOrNot.Player
             abilityStartFrame = Time.frameCount;
             abilityState = animation.StateHash;
             abilityOffset = offset;
-            float sectionDuration = (animation.ChainTime - offset) * animation.Clip.length;
-            float cooldown = combatant.GetAbility(animation.Action).Cooldown;
-            abilityRate = Mathf.Min(1f, sectionDuration / (cooldown + CooldownFrameAllowance));
+            abilityRate = 1f;
+            if (animation.ChainTime < 1f || animation.RepeatOffset > 0f)
+            {
+                float sectionDuration = (animation.ChainTime - offset) * animation.Clip.length;
+                float cooldown = combatant.GetAbility(animation.Action).Cooldown;
+                abilityRate = Mathf.Min(1f, sectionDuration / (cooldown + CooldownFrameAllowance));
+            }
             SetFloat(animator, AbilityRate, abilityRate);
             abilitySequence++;
             combatant.ArmAbilityRelease();
@@ -421,7 +427,7 @@ namespace ReadyOrNot.Player
                 return;
 
             int layer = GetActionLayer(animator, activeAbility.StateHash);
-            if (combatant.ControlsLocked || layer < 0 || !animator.fireEvents)
+            if (combatant.ControlsLocked || layer < 0 || (!animator.fireEvents && combatant.HasPendingAbilityRelease))
             {
                 if (layer >= 0 && animator.HasState(layer, ReadyState))
                     animator.Play(ReadyState, layer, 0f);

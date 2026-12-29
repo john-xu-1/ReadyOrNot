@@ -37,7 +37,17 @@ Open [Director Model](<Director/Model/Director Model.prefab>) in Prefab Mode and
 
 Press **E** or **Right Shoulder** for E Skill. Assign an **E Skill** ability asset on a kit to replace the Tall Male animation-only default. Keyboard Interact uses **F**.
 
-Use **SpawnBasicAttack** in the Animation window's Events track to release a spawning basic attack, or **ReleaseAbility** for other spawning abilities. The event's payload fields are optional. The kit's ability asset selects the projectile. Place a release marker inside every playback segment that should fire. The first marker reached releases the pending cast once. Set `SpawnsEntities` to `true` in ability classes that spawn an entity so `TryExecute` runs at the marker.
+Create reusable assets under **Create → Characters → Abilities** and assign one to **Basic Attack**, **E Skill**, or an additional kit binding. All ability assets share **Cooldown**, **Base Stat**, **Motion Value (%)**, and **Base Damage Multiplier**. A motion value of 220% ATK gives the shared damage formula 2.2 times the caster's level-scaled Attack as base damage. Duplicate an ability asset when two kits need different values.
+
+**Execution Timing** controls when any ability takes effect. Choose **On Activation** for an immediate effect or **On Animation Event** for an effect timed to the clip. **Use Type Default** starts melee and animation-only abilities on activation and fires projectiles at the animation event.
+
+- **Melee** hits an enemy within its range and aim cone, with the shared damage formula and an optional hit reaction. An enemy AI can also give it an explicit target. A player swing can miss and still use its cooldown.
+- **Animation Only** plays the assigned action clip and uses the ability's cooldown without dealing damage.
+- **Projectile** adds a projectile prefab, an optional launch socket, travel speed, lifetime, and hit reaction. Director's **Director Javelin Throw** asset uses the animated **Javelin Flight Track** socket and releases at frame 46.
+
+For **On Animation Event**, assign an action animation and add **ReleaseAbility** in the Animation window's Events track at the frame where the effect should happen. The payload fields can be left blank. Place a marker inside every playback segment that should execute the ability. The first marker reached releases the pending cast once. Existing basic attack clips that use **SpawnBasicAttack** can keep that event.
+
+To add another behavior, derive a ScriptableObject from `CharacterAbility` and implement `TryExecute`. Use `CreateDamage` to produce a hit for the shared damage formula or `GetScaledMagnitude` to use the configured stat and motion value in a different effect.
 
 | Parameter | Purpose |
 | --- | --- |

@@ -45,6 +45,7 @@ namespace ReadyOrNot.Characters
         private bool releaseArmed;
 
         internal static IReadOnlyList<Combatant> Active => active;
+        internal bool HasPendingAbilityRelease => pendingRelease.HasValue;
         public CombatTeam Team => team;
         public CharacterCombatStats Combat { get; private set; }
         public CharacterAbility Attack => GetAbility(CharacterAbility.BasicAttackAction);
@@ -64,6 +65,8 @@ namespace ReadyOrNot.Characters
         public Vector3 AttackOrigin => character != null && character.AttackOrigin != null
             ? character.AttackOrigin.position
             : HitCenter;
+
+        internal Vector3 GetAbilityOrigin(string socket) => character?.FindSocket(socket)?.position ?? AttackOrigin;
 
         public event Action<AbilityContext> BasicAttackStarted;
         public event Action<AbilityContext> BasicAttackPerformed;
@@ -170,15 +173,11 @@ namespace ReadyOrNot.Characters
             if (animation != null)
                 return animationDriver != null && animationDriver.TryQueueAbility(context, animation);
 
-            if (action == CharacterAbility.BasicAttackAction && ability.SpawnsEntities)
-            {
-                if (pendingRelease.HasValue || animationDriver == null || !animationDriver.CanPlayBasicAttack)
-                    return false;
+            if (!ability.WaitsForAnimationEvent)
+                return TryStartAbility(context);
 
-                return TryStartAbility(context, CharacterAnimation.BasicAttackState);
-            }
-
-            return TryStartAbility(context);
+            return action == CharacterAbility.BasicAttackAction && animationDriver?.CanPlayBasicAttack == true &&
+                TryStartAbility(context, CharacterAnimation.BasicAttackState);
         }
 
         internal bool CanStartAbility(AbilityContext context)
@@ -195,8 +194,8 @@ namespace ReadyOrNot.Characters
                 return false;
 
             CharacterAbility ability = GetAbility(context.Action);
-            bool waitsForEvent = releaseState != 0 && ability.SpawnsEntities;
-            if (waitsForEvent && pendingRelease.HasValue)
+            bool waitsForEvent = ability.WaitsForAnimationEvent;
+            if (waitsForEvent && (releaseState == 0 || pendingRelease.HasValue))
                 return false;
 
             readyTimes[ability] = Time.timeAsDouble + ability.Cooldown;
@@ -232,13 +231,13 @@ namespace ReadyOrNot.Characters
 
         internal void ReleaseAbility(int state, string action = null)
         {
-            if (!releaseArmed || pendingRelease is not { } attack || attack.State != state ||
-                (action != null && attack.Context.Action != action))
+            if (!releaseArmed || pendingRelease is not { } release || release.State != state ||
+                (action != null && release.Context.Action != action))
                 return;
 
             // Consume the event now so duplicate markers cannot queue another release.
             CancelAbilityRelease();
-            releasesAfterPose.Enqueue((attack.Ability, attack.Context));
+            releasesAfterPose.Enqueue((release.Ability, release.Context));
         }
 
         private void ReportAbilityPerformed(AbilityContext context)

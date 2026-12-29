@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace ReadyOrNot.Characters
 {
+    public enum AbilityExecutionTiming
+    {
+        UseTypeDefault,
+        OnActivation,
+        OnAnimationEvent
+    }
+
     public readonly struct AbilityContext
     {
         public string Action { get; }
@@ -41,22 +48,31 @@ namespace ReadyOrNot.Characters
         public const string BasicAttackAction = "Attack";
         public const string ESkillAction = "ESkill";
 
+        [Header("Ability Settings")]
+        [Tooltip("Seconds between activations of this ability.")]
         [SerializeField, Min(0.01f)] private float cooldown = 0.5f;
-        [Tooltip("A percentage of one of the caster's level-scaled base stats. Use zero for a non-damaging ability.")]
+        [Tooltip("Choose when the ability takes effect. Projectiles default to an animation event. Other abilities default to activation.")]
+        [SerializeField] private AbilityExecutionTiming executionTiming;
+        [Tooltip("Motion value applied to the caster's selected level-scaled stat. Effects that do not scale can ignore this value.")]
         [SerializeField] private AbilityScaling scaling = new(nameof(CharacterStats.Attack), 100f);
         [Tooltip("Multiplier applied to the scaled base damage before crit and mitigation.")]
         [SerializeField, Min(0f)] private float baseDamageMultiplier = 1f;
 
         public float Cooldown => Mathf.Max(0.01f, cooldown);
-        /// <summary>Spawning basic attacks execute at their animation event.</summary>
-        public virtual bool SpawnsEntities => false;
+        protected virtual AbilityExecutionTiming DefaultExecutionTiming => AbilityExecutionTiming.OnActivation;
+        public AbilityExecutionTiming ExecutionTiming => executionTiming == AbilityExecutionTiming.UseTypeDefault
+            ? DefaultExecutionTiming
+            : executionTiming;
+        internal bool WaitsForAnimationEvent => ExecutionTiming == AbilityExecutionTiming.OnAnimationEvent;
 
         public virtual bool CanStart(AbilityContext context) => true;
+
+        protected double GetScaledMagnitude(AbilityContext context) => scaling.Evaluate(context.Source.Combat.CurrentStats);
 
         protected AbilityDamage CreateDamage(AbilityContext context)
         {
             CharacterCombatStats stats = context.Source.Combat;
-            double damage = scaling.Evaluate(stats.CurrentStats) * Mathf.Max(0f, baseDamageMultiplier);
+            double damage = GetScaledMagnitude(context) * Mathf.Max(0f, baseDamageMultiplier);
             return new AbilityDamage(context.Source.Team, stats, damage);
         }
 

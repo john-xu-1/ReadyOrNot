@@ -648,7 +648,7 @@ AnimatorController:
     m_Motions:
     - serializedVersion: 2
       m_State: {fileID: -9121483314576236987}
-      m_Motion: {fileID: 7400000, guid: 2a555bde9c7924427ba6db7913740622, type: 2}
+      m_Motion: {fileID: 7400000, guid: 4dbb271f9e3af45db998ed12b45e2a08, type: 2}
     m_Behaviours: []
     m_BlendingMode: 0
     m_SyncedLayerIndex: 1

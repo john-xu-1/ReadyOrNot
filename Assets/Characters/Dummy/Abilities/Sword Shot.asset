@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8c114085193a44b528664dc938c57644, type: 3}
   m_Name: Sword Shot
-  m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.ProjectileAttack
+  m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.ProjectileAbility
   cooldown: 0.5
   scaling:
     stat: Attack
