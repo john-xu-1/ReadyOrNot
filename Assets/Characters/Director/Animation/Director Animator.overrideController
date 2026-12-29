@@ -9,17 +9,15 @@ AnimatorOverrideController:
   m_Name: Director Animator
   m_Controller: {fileID: 9100000, guid: 8802b751fec154bebbd88e3fed06a474, type: 2}
   m_Clips:
-  - m_OriginalClip: {fileID: 6496995336228472414, guid: 8802b751fec154bebbd88e3fed06a474, type: 2}
-    m_OverrideClip: {fileID: 0}
   - m_OriginalClip: {fileID: 7400000, guid: a1e6e2a1876ed4118a7dd6ea83fb6348, type: 2}
     m_OverrideClip: {fileID: 7400000, guid: 7f9c97a4c00404bb09c5f30de2a05165, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 4dbb271f9e3af45db998ed12b45e2a08, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 2a555bde9c7924427ba6db7913740622, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 6a930f66379b949d585881accdc97f08, type: 2}
+    m_OverrideClip: {fileID: 0}
   - m_OriginalClip: {fileID: 7400000, guid: 459b0d46f18ab4f31a8620f1305684a4, type: 2}
     m_OverrideClip: {fileID: 0}
   - m_OriginalClip: {fileID: 7400000, guid: 6c7b5cd3252b845a1964c661b49ef5c0, type: 2}
-    m_OverrideClip: {fileID: 0}
-  - m_OriginalClip: {fileID: 7400000, guid: 6a930f66379b949d585881accdc97f08, type: 2}
-    m_OverrideClip: {fileID: 0}
-  - m_OriginalClip: {fileID: 7400000, guid: f4ac2958f46be43e89ebeb99b1e0fa83, type: 2}
     m_OverrideClip: {fileID: 0}
   - m_OriginalClip: {fileID: 7400000, guid: a1d84895f97a241ddb2ffe53d3fcb2b9, type: 2}
     m_OverrideClip: {fileID: 0}

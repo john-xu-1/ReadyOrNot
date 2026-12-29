@@ -40,7 +40,7 @@ namespace ReadyOrNot.Characters
                 if (kit.AnimatorController != null)
                     Animator.runtimeAnimatorController = kit.AnimatorController;
 
-                if (kit.AbilityAnimations.Length != 0 ||
+                if ((kit.ModelType != null && kit.ModelType.ActionSlots.Length != 0) ||
                     kit.GetAbility(CharacterAbility.BasicAttackAction)?.SpawnsEntities == true)
                 {
                     // Server-side release events must run even when the model is off camera.

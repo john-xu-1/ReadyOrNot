@@ -5,7 +5,7 @@
 1. Open [MultiplayerDemo](Assets/Scenes/MultiplayerDemo.unity) in Unity.
 2. Choose **Two Player Demo** from the scenario dropdown beside Play, then click **Play**. Unity opens a second Editor instance. Each window has its own anonymous player identity.
 3. Click **Host room** in one window. Enter the displayed code in the other window and click **Join**. Press **Esc** for **Copy room code** or **Leave room**.
-4. Use **WASD**, mouse, **Shift**, and **Space** to move, look, sprint, and jump. Approach the orange door and press **E**. Both windows should show it open. Leave and rejoin as the guest to see the door stay open.
+4. Use **WASD**, mouse, **Shift**, and **Space** to move, look, sprint, and jump. Approach the orange door and hold **F**. Both windows should show it open. Leave and rejoin as the guest to see the door stay open.
 
 Both players need internet access for Unity Relay. For playtests on separate machines, open this scene in the same project revision on each machine and use regular Play. For a standalone playtest build, put MultiplayerDemo first in that build's scene list. One player hosts the simulation, so the room ends when the host leaves.
 

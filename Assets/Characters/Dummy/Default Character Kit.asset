@@ -14,6 +14,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.CharacterKit
   modelPrefab: {fileID: 3352567805696628288, guid: 091d11b9d162e4df49883454f1df732b, type: 3}
   modelType: {fileID: 11400000, guid: d5f37301f3cbc42928e7b2d3d6d733e5, type: 2}
+  animationOverride: {fileID: 0}
+  abilityAnimationTimings:
+  - action: Attack
+    chainAtFrame: 30
+    repeatFromFrame: 0
+    fadeIn: 0.18
+    repeatBlend: 0.05
+    fadeOut: 0.24
+  - action: ESkill
+    chainAtFrame: 0
+    repeatFromFrame: 0
+    fadeIn: 0.18
+    repeatBlend: 0.05
+    fadeOut: 0.24
   baseStats:
     attack: 10
     maxHealth: 100
@@ -22,7 +36,9 @@ MonoBehaviour:
     damageReductionPercent: 0
     damageBonusPercent: 0
   basicAttack: {fileID: 11400000, guid: fbdf99a4717aa40d1a2ab46e267e4cb4, type: 2}
+  eSkill: {fileID: 0}
   additionalAbilities: []
+  projectileFirePoint:
   turnToAim: 1
   animatorController: {fileID: 0}
   moveReferenceSpeed: 8

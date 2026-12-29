@@ -39,6 +39,7 @@ namespace ReadyOrNot.Characters
     public abstract class CharacterAbility : ScriptableObject
     {
         public const string BasicAttackAction = "Attack";
+        public const string ESkillAction = "ESkill";
 
         [SerializeField, Min(0.01f)] private float cooldown = 0.5f;
         [Tooltip("A percentage of one of the caster's level-scaled base stats. Use zero for a non-damaging ability.")]

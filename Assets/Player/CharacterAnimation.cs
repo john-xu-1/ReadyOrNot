@@ -33,16 +33,10 @@ namespace ReadyOrNot.Player
         private static readonly int BasicAttack = Animator.StringToHash("BasicAttack");
         internal static readonly int BasicAttackState = Animator.StringToHash("Actions.Basic Attack");
         private static readonly int ReadyState = Animator.StringToHash("Actions.Ready");
-        public const string RepeatAbilityParameter = "Repeat Ability";
         public const string AbilityRateParameter = "Ability Playback Rate";
-        public const float RepeatBlendDuration = 0.05f;
-        private const float AbilityCrossfade = 0.12f;
-        private const float ActionFadeIn = 0.18f;
-        private const float ActionFadeOut = 0.24f;
         private const float MinimumActionWeight = 0.001f;
         private const double RepeatInputGrace = 0.14;
         private const float CooldownFrameAllowance = 1f / 60f;
-        private static readonly int RepeatAbility = Animator.StringToHash(RepeatAbilityParameter);
         private static readonly int AbilityRate = Animator.StringToHash(AbilityRateParameter);
 
         private readonly Dictionary<int, AnimatorControllerParameterType> parameters = new();
@@ -59,18 +53,19 @@ namespace ReadyOrNot.Player
         private (AbilityContext Context, AbilityAnimation Animation)? bufferedAbility;
         private int abilityStartFrame;
         private double chainGraceUntil = double.NegativeInfinity;
-        private bool repeatRequested;
         private int abilityState;
         private float abilityOffset;
         private float abilityRate = 1f;
         private bool remoteAbilityQueued;
-        private int visualAbilityState;
+        private AbilityAnimation visualAbility;
         private int visualStartFrame;
         private float actionFadeElapsed;
         private float actionEntryWeight;
         private float originalActionWeight;
         private bool managesActionWeight;
 
+        // A layer that starts muted still needs full weight when an action plays.
+        private float FullActionWeight => originalActionWeight > 0f ? originalActionWeight : 1f;
         internal bool IsPlayingBasicAttack => activeAbility?.Action == CharacterAbility.BasicAttackAction;
 
         internal bool CanPlayBasicAttack
@@ -103,7 +98,7 @@ namespace ReadyOrNot.Player
 
             basicAttackQueued = false;
             basicAttackStartFrame = -1;
-            ClearAbilityPlayback(character.Animator);
+            ClearAbilityPlayback();
             RestoreActionLayer(character.Animator);
             remoteAbilityQueued = false;
         }
@@ -115,7 +110,7 @@ namespace ReadyOrNot.Player
                 (character.Kit.AnimationOverride == null && combatant.Attack?.SpawnsEntities != true))
                 return;
 
-            ResetAbilityPlayback(character.Animator);
+            ResetAbilityPlayback();
             abilityState = 0;
             abilityOffset = 0f;
             abilityRate = 1f;
@@ -192,8 +187,9 @@ namespace ReadyOrNot.Player
             {
                 remoteAbilityQueued = false;
                 int layer = GetActionLayer(animator, remote.AbilityState);
-                if (layer >= 0)
-                    PlayAbility(animator, layer, remote.AbilityState, remote.AbilityOffset);
+                var animation = kit.GetAbilityAnimation(remote.AbilityState);
+                if (layer >= 0 && animation != null)
+                    PlayAbility(animator, layer, animation, remote.AbilityOffset);
             }
 
             UpdateAbilityPlayback(animator);
@@ -213,12 +209,16 @@ namespace ReadyOrNot.Player
                     }
 
                     // A timed release always starts at frame zero, including when re-firing.
+                    EnableLegacyActionLayer(animator, layer);
                     animator.Play(BasicAttackState, layer, 0f);
                     basicAttackStartFrame = Time.frameCount;
                     combatant.ArmAbilityRelease();
                 }
                 else if (parameters.TryGetValue(BasicAttack, out var type) && type == AnimatorControllerParameterType.Trigger)
+                {
+                    EnableLegacyActionLayer(animator, animator.GetLayerIndex("Actions"));
                     animator.SetTrigger(BasicAttack);
+                }
             }
         }
 
@@ -273,56 +273,86 @@ namespace ReadyOrNot.Player
             if (!combatant.CanStartAbility(context))
                 return false;
 
-            ClearAbilityPlayback(animator);
+            ClearAbilityPlayback();
             if (!combatant.TryStartAbility(context, animation.StateHash))
                 return false;
 
             basicAttackQueued = false;
             basicAttackStartFrame = -1;
             BeginAbilityPlayback(animator, animation, offset);
-            PlayAbility(animator, layer, animation.StateHash, offset);
+            PlayAbility(animator, layer, animation, offset);
             return true;
         }
 
-        private void PlayAbility(Animator animator, int layer, int state, float offset)
+        private void CaptureActionLayerWeight(Animator animator, int layer)
         {
-            AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(layer);
             if (!managesActionWeight)
             {
                 originalActionWeight = animator.GetLayerWeight(layer);
                 managesActionWeight = true;
             }
+        }
 
-            if (current.fullPathHash == ReadyState || visualAbilityState == 0)
+        private void EnableLegacyActionLayer(Animator animator, int layer)
+        {
+            if (layer < 0 || animator.GetLayerWeight(layer) > 0f)
+                return;
+
+            CaptureActionLayerWeight(animator, layer);
+            animator.SetLayerWeight(layer, FullActionWeight);
+        }
+
+        private void PlayAbility(Animator animator, int layer, AbilityAnimation animation, float offset)
+        {
+            int state = animation.StateHash;
+            AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(layer);
+            CaptureActionLayerWeight(animator, layer);
+
+            if (current.fullPathHash == ReadyState || visualAbility == null)
             {
                 // Blend once against the locomotion layer. Ready has no arm pose to crossfade.
                 actionFadeElapsed = 0f;
                 actionEntryWeight = 0f;
-                animator.SetLayerWeight(layer, MinimumActionWeight * originalActionWeight);
+                animator.SetLayerWeight(layer, MinimumActionWeight * FullActionWeight);
                 animator.Play(state, layer, offset);
             }
             else if (offset > 0f)
             {
-                float blend = RepeatBlendDuration / Mathf.Max(0.5f, current.length);
-                animator.CrossFade(state, blend, layer, offset);
+                if (animation.RepeatBlend > 0f)
+                    animator.CrossFade(state, animation.RepeatBlend / Mathf.Max(0.5f, current.length), layer, offset);
+                else
+                    animator.Play(state, layer, offset);
             }
             else
             {
                 actionFadeElapsed = 0f;
-                actionEntryWeight = animator.GetLayerWeight(layer) / Mathf.Max(MinimumActionWeight, originalActionWeight);
-                animator.CrossFadeInFixedTime(state, AbilityCrossfade, layer, 0f);
+                actionEntryWeight = animator.GetLayerWeight(layer) / FullActionWeight;
+                if (animation.FadeIn > 0f)
+                    animator.CrossFadeInFixedTime(state, animation.FadeIn, layer, 0f);
+                else
+                    animator.Play(state, layer, 0f);
             }
 
-            visualAbilityState = state;
+            visualAbility = animation;
             visualStartFrame = Time.frameCount;
         }
 
         private void UpdateActionLayer(Animator animator)
         {
-            if (visualAbilityState == 0)
+            if (visualAbility == null)
+            {
+                if (managesActionWeight && originalActionWeight == 0f)
+                {
+                    int idleLayer = GetActionLayer(animator, ReadyState);
+                    if (idleLayer >= 0 && animator.GetLayerWeight(idleLayer) > 0f && !animator.IsInTransition(idleLayer) &&
+                        animator.GetCurrentAnimatorStateInfo(idleLayer).fullPathHash == ReadyState)
+                        animator.SetLayerWeight(idleLayer, 0f);
+                }
                 return;
+            }
 
-            int layer = GetActionLayer(animator, visualAbilityState);
+            int stateHash = visualAbility.StateHash;
+            int layer = GetActionLayer(animator, stateHash);
             if (layer < 0)
             {
                 RestoreActionLayer(animator);
@@ -333,30 +363,32 @@ namespace ReadyOrNot.Player
             if (animator.IsInTransition(layer))
             {
                 AnimatorStateInfo incoming = animator.GetNextAnimatorStateInfo(layer);
-                if (incoming.fullPathHash == visualAbilityState)
+                if (incoming.fullPathHash == stateHash)
                     state = incoming;
             }
 
-            bool hasPose = state.fullPathHash == visualAbilityState;
+            bool hasPose = state.fullPathHash == stateHash;
             if (!hasPose && Time.frameCount > visualStartFrame + 1)
             {
-                visualAbilityState = 0;
+                visualAbility = null;
                 animator.SetLayerWeight(layer, 0f);
                 return;
             }
 
             actionFadeElapsed += Time.deltaTime;
-            float fadeIn = Mathf.SmoothStep(actionEntryWeight, 1f, actionFadeElapsed / ActionFadeIn);
+            float fadeIn = Mathf.SmoothStep(actionEntryWeight, 1f, actionFadeElapsed / Mathf.Max(0.001f, visualAbility.FadeIn));
             float remaining = (1f - state.normalizedTime) * state.length;
-            float fadeOut = hasPose ? Mathf.SmoothStep(0f, 1f, remaining / ActionFadeOut) : 1f;
+            float fadeOut = hasPose && visualAbility.FadeOut > 0f
+                ? Mathf.SmoothStep(0f, 1f, remaining / visualAbility.FadeOut)
+                : 1f;
             // Keep events at the last sample eligible until the state reaches Ready.
             float weight = Mathf.Max(MinimumActionWeight, fadeIn * fadeOut);
-            animator.SetLayerWeight(layer, weight * originalActionWeight);
+            animator.SetLayerWeight(layer, weight * FullActionWeight);
         }
 
         private void RestoreActionLayer(Animator animator)
         {
-            visualAbilityState = 0;
+            visualAbility = null;
             if (!managesActionWeight)
                 return;
 
@@ -393,27 +425,10 @@ namespace ReadyOrNot.Player
             {
                 if (layer >= 0 && animator.HasState(layer, ReadyState))
                     animator.Play(ReadyState, layer, 0f);
-                ClearAbilityPlayback(animator);
+                ClearAbilityPlayback();
                 return;
             }
 
-            repeatRequested = double.IsNegativeInfinity(chainGraceUntil) && Time.frameCount > abilityStartFrame &&
-                !animator.IsInTransition(layer) &&
-                animator.GetCurrentAnimatorStateInfo(layer).fullPathHash == activeAbility.StateHash &&
-                bufferedAbility is { } next && next.Animation == activeAbility &&
-                combatant.CanStartAbility(next.Context);
-            SetBool(animator, RepeatAbility, repeatRequested);
-        }
-
-        internal void OnAbilityStateEntered(Animator animator, int state)
-        {
-            if (!repeatRequested || activeAbility?.StateHash != state || bufferedAbility is not { } next)
-                return;
-
-            // Same-state transition entered the next cycle. The old cycle can no longer release.
-            ClearAbilityPlayback(animator);
-            if (combatant.TryStartAbility(next.Context, state))
-                BeginAbilityPlayback(animator, next.Animation, next.Animation.RepeatOffset);
         }
 
         private void FinishAbilityPlayback(Animator animator)
@@ -424,7 +439,7 @@ namespace ReadyOrNot.Player
             int layer = GetActionLayer(animator, activeAbility.StateHash);
             if (layer < 0)
             {
-                ClearAbilityPlayback(animator);
+                ClearAbilityPlayback();
                 return;
             }
 
@@ -439,7 +454,7 @@ namespace ReadyOrNot.Player
 
             if (!stillPlaying && state.fullPathHash != ReadyState)
             {
-                ClearAbilityPlayback(animator);
+                ClearAbilityPlayback();
                 return;
             }
 
@@ -456,7 +471,7 @@ namespace ReadyOrNot.Player
             {
                 if (bufferedAbility is { } next)
                 {
-                    float offset = next.Animation == activeAbility ? activeAbility.RepeatOffset : 0f;
+                    float offset = next.Animation.Action == activeAbility.Action ? next.Animation.RepeatOffset : 0f;
                     StartAbility(animator, layer, next.Context, next.Animation, offset);
                 }
             }
@@ -464,24 +479,21 @@ namespace ReadyOrNot.Player
             {
                 bufferedAbility = null;
                 if (!stillPlaying)
-                    ClearAbilityPlayback(animator);
+                    ClearAbilityPlayback();
             }
         }
 
-        private void ClearAbilityPlayback(Animator animator)
+        private void ClearAbilityPlayback()
         {
-            ResetAbilityPlayback(animator);
+            ResetAbilityPlayback();
             combatant?.CancelAbilityRelease();
         }
 
-        private void ResetAbilityPlayback(Animator animator)
+        private void ResetAbilityPlayback()
         {
-            if (repeatRequested && animator != null && animator.isActiveAndEnabled)
-                SetBool(animator, RepeatAbility, false);
             activeAbility = null;
             bufferedAbility = null;
             chainGraceUntil = double.NegativeInfinity;
-            repeatRequested = false;
         }
 
         private static int GetActionLayer(Animator animator, int state)

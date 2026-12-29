@@ -4,7 +4,7 @@
 | --- | --- |
 | Tall Male model type and shared Animator Controller | [Shared/Tall Male](<Shared/Tall Male>) |
 | Shared idle, walk, sprint, and the rest pose used by placeholder states | [Tall Male/Animation/Locomotion](<Shared/Tall Male/Animation/Locomotion>) |
-| Shared upper-body mask and basic attack clip slot | [Tall Male/Animation/Actions](<Shared/Tall Male/Animation/Actions>) |
+| Shared upper-body mask, Basic Attack slot, and E Skill slot | [Tall Male/Animation/Actions](<Shared/Tall Male/Animation/Actions>) |
 | Earlier movement clip kept for reference | [Tall Male/Animation/Reference](<Shared/Tall Male/Animation/Reference>) |
 | Director kit, playable prefab, abilities, and animation overrides | [Director](Director) |
 | Dummy kit, model, and sword ability | [Dummy](Dummy) |
@@ -23,15 +23,21 @@ For projectiles, add an empty child at the launch position on the model prefab. 
 
 Open [Tall Male Animator](<Shared/Tall Male/Animation/Tall Male Animator.controller>) to edit shared states and transitions. Select a state and assign the clip under **Motion**. Assign clips for **Idle**, **Move**, **Sprint**, **Jump**, **Fall**, **Land**, and **Hit Reaction** in **Locomotion**. Use Humanoid, in-place clips so the motor can supply movement and rotation. The **Tall Male** asset supplies the reference speed and playback multiplier for the whole group.
 
-Create character-specific clips in that character's **Animation** folder. Director's [Head Shot clip](<Director/Animation/Director Head Shot.anim>) plays in **Actions → Director Basic Attack**. Open [Director Model](<Director/Model/Director Model.prefab>) in Prefab Mode and select **Director Head Shot** in the Animation window to key it.
+Create character-specific clips in that character's **Animation** folder and assign them on its Animator Override Controller. For a small change to a shared locomotion clip, duplicate the clip, edit the copy, and assign it to the matching row in that character's override controller. Director's override controller assigns **Director Head Shot** to **Basic Attack Slot** and **DirectorESkill** to **E Skill Slot**. Both characters play the shared **Basic Attack** and **E Skill** states.
 
-To configure a repeat, open the character's kit and add an **Ability Animations** entry. Use the input action name, such as `Attack` for Basic Attack, a unique state name, and the clip. **Chain At Frame** sets when a buffered press can take over. A value of zero uses the end of the clip. **Repeat From Frame** sets the start frame when the same ability repeats. Changes update the state and its transition settings in the shared controller's **Actions** layer. Watch the **Repeat buffered ability** transition for the normalized Exit Time and Transition Offset.
+Edit **Ability Animation Timings** on the kit. Use `Attack` for Basic Attack and `ESkill` for E Skill. **Chain At Frame** sets when a buffered press can take over. A value of zero uses the end of the resolved clip. **Repeat From Frame** sets where the same action restarts. The kit also controls the entry, repeat, and recovery blends. **Resolved Action Animations** shows the effective clip and normalized timing after overrides.
 
 Director plays from frame 0 on the first press and repeats from frame 25 to frame 52 while presses keep arriving. The action layer blends across the seam, and playback slows if the repeat segment is shorter than the ability cooldown. A short grace period after the chain frame accepts slightly late clicks. With an empty buffer, the clip plays through its recovery. Another configured ability can use the same buffer and starts at its own frame 0.
 
 Configured actions fade the **Actions** layer against the live locomotion pose at the start and during recovery. The **Finish clip** transition switches to **Ready** once the layer has faded out.
 
-Use **SpawnBasicAttack** in the Animation window's Events track to release a spawning basic attack, or **ReleaseAbility** for other spawning abilities. The event's payload fields are optional. The kit's ability asset selects the projectile. Place a release marker inside every playback segment that should fire. Director releases at frame 34. In the same clip, **Animated Recoil → Backward Distance** pushes the visual rig back 7 cm at frame 43 and settles with the torso and shoulder keys by frame 52. Dummy releases at frame 4 in the shared [Basic Attack Slot](<Shared/Tall Male/Animation/Actions/Basic Attack Slot.anim>). The first marker reached releases the pending cast once. Set `SpawnsEntities` to `true` in ability classes that spawn an entity so `TryExecute` runs at the marker.
+**Ready** leaves the upper-body layer empty. **Idle** is the standing locomotion animation. **UnityDummy Rest Pose** supplies the current placeholder pose for Jump, Fall, Land, and Hit Reaction.
+
+Open [Director Model](<Director/Model/Director Model.prefab>) in Prefab Mode and select **ScribbleHead2D** to edit the [Director Head Loop](<Director/Animation/Head/Director Head Loop.anim>). Its child Animator runs continuously while the body plays locomotion and abilities. Add other character-only cosmetic loops to their own attachment Animators.
+
+Press **E** or **Right Shoulder** for E Skill. Assign an **E Skill** ability asset on a kit to replace the Tall Male animation-only default. Keyboard Interact uses **F**.
+
+Use **SpawnBasicAttack** in the Animation window's Events track to release a spawning basic attack, or **ReleaseAbility** for other spawning abilities. The event's payload fields are optional. The kit's ability asset selects the projectile. Place a release marker inside every playback segment that should fire. The first marker reached releases the pending cast once. Set `SpawnsEntities` to `true` in ability classes that spawn an entity so `TryExecute` runs at the marker.
 
 | Parameter | Purpose |
 | --- | --- |
@@ -39,8 +45,6 @@ Use **SpawnBasicAttack** in the Animation window's Events track to release a spa
 | `MovePlaybackSpeed` | Playback multiplier derived from ground speed. |
 | `Grounded`, `Rising`, `AirTime` | Motor state used for jump, fall, and land transitions. |
 | `Sprinting`, `Stunned` | Movement mode and hit-stun state. |
-| `BasicAttack` | Animation trigger for immediate basic attacks on kits with a clip override and no Ability Animations entry. |
-| `Repeat Ability` | Set while a buffered repeat is ready to start at the chain frame. |
 | `Ability Playback Rate` | Playback scale for configured actions, derived from the clip segment and its cooldown. |
 
 ## Combat references
