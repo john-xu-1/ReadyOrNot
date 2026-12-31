@@ -19,6 +19,9 @@ namespace ReadyOrNot.Characters
 
         public override bool CanStart(AbilityContext context) => projectilePrefab != null;
 
+        internal Vector3 GetLaunchDirection(Combatant source, AbilityAim aim) =>
+            aim.DirectionFrom(source.GetAbilityOrigin(launchSocket));
+
         public override bool TryExecute(AbilityContext context)
         {
             if (projectilePrefab == null)
@@ -26,14 +29,7 @@ namespace ReadyOrNot.Characters
 
             Combatant source = context.Source;
             Vector3 origin = source.GetAbilityOrigin(launchSocket);
-            Vector3 direction = context.Direction;
-            if (context.AimPoint is Vector3 aimPoint)
-            {
-                Vector3 offset = aimPoint - origin;
-                if (float.IsFinite(offset.sqrMagnitude) && Vector3.Dot(offset, direction) > 0.01f)
-                    direction = offset;
-            }
-
+            Vector3 direction = context.Aim.DirectionFrom(origin);
             CombatProjectile projectile = Instantiate(projectilePrefab, origin, Quaternion.LookRotation(direction));
             projectile.Launch(CreateDamage(context), speed, lifetime, hitReaction);
             if (source.IsSpawned)

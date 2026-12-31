@@ -10,21 +10,49 @@ namespace ReadyOrNot.Characters
         OnAnimationEvent
     }
 
+    internal readonly struct AbilityAim
+    {
+        public readonly Vector3 Direction;
+        private readonly Vector3 point;
+        private readonly bool hasPoint;
+
+        public Vector3? Point => hasPoint ? point : null;
+
+        public AbilityAim(Vector3 direction, Vector3? point)
+        {
+            Direction = direction;
+            this.point = point.GetValueOrDefault();
+            hasPoint = point.HasValue;
+        }
+
+        public Vector3 DirectionFrom(Vector3 origin)
+        {
+            if (hasPoint)
+            {
+                Vector3 offset = point - origin;
+                if (float.IsFinite(offset.sqrMagnitude) && Vector3.Dot(offset, Direction) > 0.01f)
+                    return offset.normalized;
+            }
+
+            return Direction;
+        }
+    }
+
     public readonly struct AbilityContext
     {
         public string Action { get; }
         public Combatant Source { get; }
-        public Vector3 Direction { get; }
+        public Vector3 Direction => Aim.Direction;
         public Combatant Target { get; }
-        public Vector3? AimPoint { get; }
+        public Vector3? AimPoint => Aim.Point;
+        internal AbilityAim Aim { get; }
 
         internal AbilityContext(string action, Combatant source, Vector3 direction, Combatant target, Vector3? aimPoint)
         {
             Action = action;
             Source = source;
-            Direction = direction;
             Target = target;
-            AimPoint = aimPoint;
+            Aim = new AbilityAim(direction, aimPoint);
         }
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ReadyOrNot.Player;
 using UnityEngine;
 
 namespace ReadyOrNot.Characters
@@ -10,6 +11,7 @@ namespace ReadyOrNot.Characters
     {
         private const string ActionsLayer = "Actions";
         private const string BodyLayer = "E Skill Body";
+        private const float AimBlendSeconds = 0.15f;
         private static readonly int ThrowState = Animator.StringToHash("Actions.E Skill");
 
         [SerializeField] private AnimationClip throwClip;
@@ -19,11 +21,21 @@ namespace ReadyOrNot.Characters
 
         private readonly List<AnimatorClipInfo> clips = new();
         private Animator animator;
+        private Combatant combatant;
+        private CharacterAnimation animationDriver;
+        private Quaternion heldLocalRotation;
         private RuntimeAnimatorController controller;
         private int actions = -1;
         private int body = -1;
 
-        private void Awake() => animator = GetComponent<Animator>();
+        private void Awake()
+        {
+            animator = GetComponent<Animator>();
+            combatant = GetComponentInParent<Combatant>();
+            animationDriver = GetComponentInParent<CharacterAnimation>();
+            if (held != null)
+                heldLocalRotation = held.transform.localRotation;
+        }
 
         private void Update()
         {
@@ -43,7 +55,31 @@ namespace ReadyOrNot.Characters
 
         private void LateUpdate()
         {
-            SetVisible(held, TryGetThrowTime(out float time) && time >= showHeldAt && time < releaseAt);
+            if (held == null)
+                return;
+
+            bool visible = TryGetThrowTime(out float time) && time >= showHeldAt && time < releaseAt;
+            if (visible)
+                AlignHeldJavelin(time);
+            SetVisible(held, visible);
+        }
+
+        private void AlignHeldJavelin(float time)
+        {
+            Transform prop = held.transform;
+            prop.localRotation = heldLocalRotation;
+            float secondsToRelease = (releaseAt - time) * throwClip.length;
+            if (secondsToRelease >= AimBlendSeconds || animationDriver == null ||
+                !animationDriver.TryGetAbilityAim(ThrowState, out var aim) ||
+                combatant == null || combatant.GetAbility(CharacterAbility.ESkillAction) is not ProjectileAbility projectile)
+                return;
+
+            Quaternion authoredRotation = prop.rotation;
+            Vector3 direction = projectile.GetLaunchDirection(combatant, aim);
+            // The imported blade points along negative local Y.
+            Quaternion throwRotation = Quaternion.FromToRotation(authoredRotation * Vector3.down, direction) * authoredRotation;
+            float blend = Mathf.SmoothStep(1f, 0f, secondsToRelease / AimBlendSeconds);
+            prop.rotation = Quaternion.Slerp(authoredRotation, throwRotation, blend);
         }
 
         private bool TryGetThrowTime(out float time)
@@ -77,6 +113,8 @@ namespace ReadyOrNot.Characters
             if (animator != null && body >= 0 && body < animator.layerCount)
                 animator.SetLayerWeight(body, 0f);
 
+            if (held != null)
+                held.transform.localRotation = heldLocalRotation;
             SetVisible(held, false);
         }
 

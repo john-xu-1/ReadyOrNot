@@ -16,6 +16,7 @@ namespace ReadyOrNot.Player
         public int AbilityState;
         public float AbilityOffset;
         public float AbilityRate;
+        public AbilityAim Aim;
     }
 
     [DefaultExecutionOrder(100)]
@@ -56,6 +57,7 @@ namespace ReadyOrNot.Player
         private int abilityState;
         private float abilityOffset;
         private float abilityRate = 1f;
+        private AbilityAim abilityAim;
         private bool remoteAbilityQueued;
         private AbilityAnimation visualAbility;
         private int visualStartFrame;
@@ -114,6 +116,7 @@ namespace ReadyOrNot.Player
             abilityState = 0;
             abilityOffset = 0f;
             abilityRate = 1f;
+            abilityAim = default;
             abilitySequence++;
             basicAttackQueued = true;
         }
@@ -132,8 +135,15 @@ namespace ReadyOrNot.Player
                 AbilitySequence = abilitySequence,
                 AbilityState = abilityState,
                 AbilityOffset = abilityOffset,
-                AbilityRate = abilityRate
+                AbilityRate = abilityRate,
+                Aim = abilityAim
             };
+        }
+
+        internal bool TryGetAbilityAim(int state, out AbilityAim aim)
+        {
+            aim = remoteMotion?.Aim ?? abilityAim;
+            return (remoteMotion?.AbilityState ?? abilityState) == state && aim.Direction.sqrMagnitude > 0f;
         }
 
         internal void SetRemoteMotion(CharacterAnimationMotion? motion)
@@ -281,6 +291,7 @@ namespace ReadyOrNot.Player
 
             basicAttackQueued = false;
             basicAttackStartFrame = -1;
+            abilityAim = context.Aim;
             BeginAbilityPlayback(animator, animation, offset);
             PlayAbility(animator, layer, animation, offset);
             return true;
