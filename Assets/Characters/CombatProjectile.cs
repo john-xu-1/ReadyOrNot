@@ -7,29 +7,6 @@ namespace ReadyOrNot.Characters
     [RequireComponent(typeof(NetworkObject))]
     public sealed class CombatProjectile : NetworkBehaviour
     {
-        [Serializable]
-        private struct ProjectileEffect
-        {
-            [Tooltip("A self-playing visual prefab, such as a Particle System with Play On Awake.")]
-            [SerializeField] private GameObject prefab;
-            [Tooltip("How long the detached visual instance lives, in seconds.")]
-            [SerializeField, Min(0.01f)] private float lifetime;
-
-            public ProjectileEffect(float lifetime)
-            {
-                prefab = null;
-                this.lifetime = lifetime;
-            }
-
-            public bool IsConfigured => prefab != null;
-
-            public void Play(Vector3 position, Quaternion rotation)
-            {
-                if (prefab != null)
-                    Destroy(Instantiate(prefab, position, rotation), Mathf.Max(0.01f, lifetime));
-            }
-        }
-
         private readonly struct Impact
         {
             public readonly Combatant Target;
@@ -48,8 +25,8 @@ namespace ReadyOrNot.Characters
         [SerializeField] private LayerMask collisionLayers = Physics.DefaultRaycastLayers;
 
         [Header("Visual Effects")]
-        [SerializeField] private ProjectileEffect spawnEffect = new(2f);
-        [SerializeField] private ProjectileEffect hitEffect = new(2f);
+        [SerializeField] private CombatVisualEffect spawnEffect = new(2f);
+        [SerializeField] private CombatVisualEffect hitEffect = new(2f);
 
         private RaycastHit[] hits = new RaycastHit[8];
         private Collider[] overlaps = new Collider[8];
@@ -154,7 +131,7 @@ namespace ReadyOrNot.Characters
 
         private void PlayEffect(bool impact, Vector3 position, Quaternion rotation)
         {
-            ProjectileEffect effect = impact ? hitEffect : spawnEffect;
+            CombatVisualEffect effect = impact ? hitEffect : spawnEffect;
             if (!effect.IsConfigured)
                 return;
 

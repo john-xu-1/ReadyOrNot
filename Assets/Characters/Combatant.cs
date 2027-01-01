@@ -33,19 +33,25 @@ namespace ReadyOrNot.Characters
         [SerializeField] private CharacterStats baseStats = new(10, 100, 0);
         [Tooltip("Used by actors without a character kit.")]
         [SerializeField] private CharacterAbility basicAttack;
+        [Tooltip("Used by actors without a character kit.")]
+        [SerializeField] private PassiveAbility[] passives = Array.Empty<PassiveAbility>();
 
         private readonly NetworkVariable<CombatSnapshot> snapshot = new();
         private readonly Dictionary<CharacterAbility, double> readyTimes = new();
         private readonly Queue<(CharacterAbility Ability, AbilityContext Context)> releasesAfterPose = new();
+        private PassiveAbilityRuntime[] passiveRuntimes = Array.Empty<PassiveAbilityRuntime>();
         private CharacterInstance character;
         private CharacterAnimation animationDriver;
         private CharacterController body;
         private CharacterMotor motor;
         private (CharacterAbility Ability, AbilityContext Context, int State)? pendingRelease;
         private bool releaseArmed;
+        private bool started;
+        private bool passivesEquipped;
 
         internal static IReadOnlyList<Combatant> Active => active;
         internal bool HasPendingAbilityRelease => pendingRelease.HasValue;
+        private IReadOnlyList<PassiveAbility> EquippedPassives => character?.Kit?.Passives ?? passives;
         public CombatTeam Team => team;
         public CharacterCombatStats Combat { get; private set; }
         public CharacterAbility Attack => GetAbility(CharacterAbility.BasicAttackAction);
@@ -82,21 +88,38 @@ namespace ReadyOrNot.Characters
             Combat = new CharacterCombatStats(kit != null ? kit.BaseStats : baseStats, level);
         }
 
-        private void OnEnable() => active.Add(this);
+        private void Start()
+        {
+            started = true;
+            EquipPassives();
+        }
+
+        private void OnEnable()
+        {
+            active.Add(this);
+            if (started)
+                EquipPassives();
+        }
 
         private void OnDisable()
         {
             CancelAbilityRelease();
             releasesAfterPose.Clear();
             active.Remove(this);
+            RemovePassives();
         }
 
         public override void OnNetworkSpawn()
         {
             if (IsServer)
+            {
+                if (started)
+                    EquipPassives();
                 PublishState();
+            }
             else
             {
+                RemovePassives();
                 snapshot.OnValueChanged += ReceiveState;
                 ReceiveState(default, snapshot.Value);
             }
@@ -108,8 +131,39 @@ namespace ReadyOrNot.Characters
             CancelAbilityRelease();
             releasesAfterPose.Clear();
             readyTimes.Clear();
+            RemovePassives();
             motor.ResetHitReaction();
             Combat.ExitCombat();
+        }
+
+        private void EquipPassives()
+        {
+            if (passivesEquipped || !isActiveAndEnabled || !HasCombatAuthority)
+                return;
+
+            passivesEquipped = true;
+            IReadOnlyList<PassiveAbility> equipped = EquippedPassives;
+            if (equipped.Count == 0)
+                return;
+
+            var runtimes = new List<PassiveAbilityRuntime>(equipped.Count);
+            foreach (PassiveAbility passive in equipped)
+            {
+                if (passive != null && passive.CreateRuntime(this) is { } runtime)
+                    runtimes.Add(runtime);
+            }
+
+            passiveRuntimes = runtimes.ToArray();
+        }
+
+        private void RemovePassives()
+        {
+            PassiveAbilityRuntime[] removed = passiveRuntimes;
+            passiveRuntimes = Array.Empty<PassiveAbilityRuntime>();
+            passivesEquipped = false;
+
+            foreach (PassiveAbilityRuntime passive in removed)
+                passive.OnRemoved();
         }
 
         private void LateUpdate()
@@ -174,10 +228,10 @@ namespace ReadyOrNot.Characters
                 return animationDriver != null && animationDriver.TryQueueAbility(context, animation);
 
             if (!ability.WaitsForAnimationEvent)
-                return TryStartAbility(context);
+                return TryStartAbility(context, 0, out _);
 
             return action == CharacterAbility.BasicAttackAction && animationDriver?.CanPlayBasicAttack == true &&
-                TryStartAbility(context, CharacterAnimation.BasicAttackState);
+                TryStartAbility(context, CharacterAnimation.BasicAttackState, out _);
         }
 
         internal bool CanStartAbility(AbilityContext context)
@@ -188,8 +242,9 @@ namespace ReadyOrNot.Characters
                 ability.CanStart(context);
         }
 
-        internal bool TryStartAbility(AbilityContext context, int releaseState = 0)
+        internal bool TryStartAbility(AbilityContext context, int releaseState, out float cooldown)
         {
+            cooldown = 0f;
             if (!CanStartAbility(context))
                 return false;
 
@@ -198,7 +253,13 @@ namespace ReadyOrNot.Characters
             if (waitsForEvent && (releaseState == 0 || pendingRelease.HasValue))
                 return false;
 
-            readyTimes[ability] = Time.timeAsDouble + ability.Cooldown;
+            EquipPassives();
+            cooldown = ability.Cooldown;
+            foreach (PassiveAbilityRuntime passive in passiveRuntimes)
+                cooldown = passive.ModifyCooldown(context, cooldown);
+
+            cooldown = float.IsFinite(cooldown) ? Mathf.Max(0.01f, cooldown) : ability.Cooldown;
+            readyTimes[ability] = Time.timeAsDouble + cooldown;
             if (waitsForEvent)
                 pendingRelease = (ability, context, releaseState);
             else if (!ability.TryExecute(context))
@@ -242,9 +303,63 @@ namespace ReadyOrNot.Characters
 
         private void ReportAbilityPerformed(AbilityContext context)
         {
+            foreach (PassiveAbilityRuntime passive in passiveRuntimes)
+                passive.OnAbilityPerformed(context);
+
             if (context.Action == CharacterAbility.BasicAttackAction)
                 BasicAttackPerformed?.Invoke(context);
             AbilityPerformed?.Invoke(context);
+        }
+
+        private void ReportAbilityHit(AbilityContext context, Combatant target)
+        {
+            if (!HasCombatAuthority || !isActiveAndEnabled || !IsAlive)
+                return;
+
+            foreach (PassiveAbilityRuntime passive in passiveRuntimes)
+                passive.OnAbilityHit(context, target);
+        }
+
+        internal void PlayPassiveActivation(PassiveAbility passive)
+        {
+            if (!HasCombatAuthority || !passive.HasActivationEffect)
+                return;
+
+            if (!IsSpawned)
+            {
+                passive.PlayActivationEffect(this);
+                return;
+            }
+
+            IReadOnlyList<PassiveAbility> equipped = EquippedPassives;
+            for (int i = 0; i < equipped.Count; i++)
+            {
+                if (equipped[i] != passive)
+                    continue;
+
+                PlayPassiveActivationRpc(i);
+                return;
+            }
+        }
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void PlayPassiveActivationRpc(int index)
+        {
+            IReadOnlyList<PassiveAbility> equipped = EquippedPassives;
+            if (index < 0 || index >= equipped.Count)
+                return;
+
+            PassiveAbility passive = equipped[index];
+            if (passive != null)
+                passive.PlayActivationEffect(this);
+        }
+
+        internal double ApplyPassiveDamageScaling(AbilityContext context, double scaledDamage)
+        {
+            foreach (PassiveAbilityRuntime passive in passiveRuntimes)
+                scaledDamage = passive.ModifyDamageScaling(context, scaledDamage);
+
+            return Math.Max(0.0, scaledDamage);
         }
 
         public bool CanBeHitBy(CombatTeam attacker) => team != attacker && isActiveAndEnabled && IsAlive;
@@ -266,6 +381,8 @@ namespace ReadyOrNot.Characters
                 motor.ApplyKnockback(direction, reaction.Distance, reaction.Duration, reaction.Stun, reaction.Lift);
             if (ControlsLocked)
                 CancelAbilityRelease();
+            if (hit.Context is { } context && context.Source != null)
+                context.Source.ReportAbilityHit(context, this);
             return true;
         }
     }

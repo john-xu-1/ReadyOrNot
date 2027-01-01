@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -83,6 +84,8 @@ namespace ReadyOrNot.Characters
         [Tooltip("Optional override for this model type's E skill.")]
         [SerializeField] private CharacterAbility eSkill;
         [SerializeField] private AbilityBinding[] additionalAbilities;
+        [Tooltip("Effects that apply automatically, without an input binding.")]
+        [SerializeField] private PassiveAbility[] passives = Array.Empty<PassiveAbility>();
         [Tooltip("Optional projectile socket. Enter its path from the model prefab root or a unique transform name.")]
         [FormerlySerializedAs("attackOriginName")]
         [SerializeField] private string projectileFirePoint;
@@ -98,6 +101,7 @@ namespace ReadyOrNot.Characters
         public CharacterModelType ModelType => modelType;
         public AnimatorOverrideController AnimationOverride => animationOverride;
         public CharacterStats BaseStats => baseStats;
+        public IReadOnlyList<PassiveAbility> Passives => passives;
         public string ProjectileFirePoint => projectileFirePoint;
         public bool TurnToAim => turnToAim;
         public RuntimeAnimatorController AnimatorController

@@ -99,9 +99,9 @@ namespace ReadyOrNot.Characters
 
         protected AbilityDamage CreateDamage(AbilityContext context)
         {
-            CharacterCombatStats stats = context.Source.Combat;
-            double damage = GetScaledMagnitude(context) * Mathf.Max(0f, baseDamageMultiplier);
-            return new AbilityDamage(context.Source.Team, stats, damage);
+            double scaledDamage = context.Source.ApplyPassiveDamageScaling(context, GetScaledMagnitude(context));
+            double damage = scaledDamage * Mathf.Max(0f, baseDamageMultiplier);
+            return new AbilityDamage(context, damage);
         }
 
         /// <summary>Return true when the ability activates, even when it deals no damage.</summary>

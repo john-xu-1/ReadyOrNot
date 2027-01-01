@@ -11,6 +11,7 @@ namespace ReadyOrNot.Characters
         public float DamageBonus { get; }
         public float CritRate { get; }
         public float CritDamage { get; }
+        internal AbilityContext? Context { get; }
 
         public AbilityDamage(CombatTeam team, CharacterCombatStats caster, double baseDamage)
         {
@@ -20,7 +21,11 @@ namespace ReadyOrNot.Characters
             DamageBonus = caster.CurrentStats.DamageBonus;
             CritRate = caster.CurrentStats.CritRate;
             CritDamage = caster.CurrentStats.CritDamage;
+            Context = null;
         }
+
+        internal AbilityDamage(AbilityContext context, double baseDamage)
+            : this(context.Source.Team, context.Source.Combat, baseDamage) => Context = context;
     }
 
     public static class DamageFormula

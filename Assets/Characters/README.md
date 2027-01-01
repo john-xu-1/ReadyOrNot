@@ -49,6 +49,10 @@ For **On Animation Event**, assign an action animation and add **ReleaseAbility*
 
 To add another behavior, derive a ScriptableObject from `CharacterAbility` and implement `TryExecute`. Use `CreateDamage` to produce a hit for the shared damage formula or `GetScaledMagnitude` to use the configured stat and motion value in a different effect.
 
+Assign passive assets in the kit’s **Passives** list. For actors without a kit, use **Combatant → Passives**. Director uses **Director Javelin Charge**, a **Charged Ability** passive with **Charge Trigger** set to **Ability Hit**. Four confirmed Basic Attack hits on enemies build one charge and play the **Activation Visual** on Director. His next released E uses double its configured damage scaling and spends the charge. A canceled E windup leaves the charge available.
+
+Create a new passive behavior by deriving from `PassiveAbility` and returning a `PassiveAbilityRuntime` for each combatant. Its hooks can react to completed abilities or confirmed hits, adjust cooldowns or damage scaling, and clean up any subscriptions when removed. Runtime state belongs to each combatant and runs on the combat authority.
+
 | Parameter | Purpose |
 | --- | --- |
 | `Speed` | Horizontal speed in meters per second. |

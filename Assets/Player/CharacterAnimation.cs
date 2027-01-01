@@ -286,13 +286,13 @@ namespace ReadyOrNot.Player
                 return false;
 
             ClearAbilityPlayback();
-            if (!combatant.TryStartAbility(context, animation.StateHash))
+            if (!combatant.TryStartAbility(context, animation.StateHash, out float cooldown))
                 return false;
 
             basicAttackQueued = false;
             basicAttackStartFrame = -1;
             abilityAim = context.Aim;
-            BeginAbilityPlayback(animator, animation, offset);
+            BeginAbilityPlayback(animator, animation, offset, cooldown);
             PlayAbility(animator, layer, animation, offset);
             return true;
         }
@@ -414,7 +414,7 @@ namespace ReadyOrNot.Player
             }
         }
 
-        private void BeginAbilityPlayback(Animator animator, AbilityAnimation animation, float offset)
+        private void BeginAbilityPlayback(Animator animator, AbilityAnimation animation, float offset, float cooldown)
         {
             activeAbility = animation;
             abilityStartFrame = Time.frameCount;
@@ -424,7 +424,6 @@ namespace ReadyOrNot.Player
             if (animation.ChainTime < 1f || animation.RepeatOffset > 0f)
             {
                 float sectionDuration = (animation.ChainTime - offset) * animation.Clip.length;
-                float cooldown = combatant.GetAbility(animation.Action).Cooldown;
                 abilityRate = Mathf.Min(1f, sectionDuration / (cooldown + CooldownFrameAllowance));
             }
             SetFloat(animator, AbilityRate, abilityRate);

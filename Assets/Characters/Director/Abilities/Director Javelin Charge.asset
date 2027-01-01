@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8aaedbb083dac4988bb6f87a4793a925, type: 3}
+  m_Name: Director Javelin Charge
+  m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.ChargedAbilityPassive
+  activationEffect:
+    prefab: {fileID: 9208467503797105617, guid: da0041ca4eb954b609e2e0c25075ba94, type: 3}
+    lifetime: 0.49
+  activationEffectOffset: {x: 0.28, y: 0.69, z: -0.14}
+  triggerAction: Attack
+  chargeTrigger: 1
+  requiredUses: 4
+  empoweredAction: ESkill
+  damageScalingMultiplier: 2
