@@ -67,4 +67,6 @@ The kit defines its level-one stats and maps inputs to abilities. `Combatant.Com
 
 On a projectile prefab, open **Combat Projectile → Visual Effects** and assign a **Spawn Effect** or **Hit Effect** prefab and its lifetime. Set **Play On Awake** on particle systems that should start when the prefab is created. The launch effect faces along the shot. The hit effect plays at contact with its local +Z pointing away from the surface. These instances live in the scene for their configured lifetimes so the particles can finish after the projectile is gone.
 
+**Combatant Hit Radius** on the projectile prefab gives near misses more leeway against exposed targets. **Radius** controls contact with the environment and is used for all hits when the optional wider radius is zero.
+
 For scene blur, assign a material using **ReadyOrNot → VFX → Particle Scene Blur** to the Particle System Renderer. The material uses particle color and alpha, an optional mask texture, and controls for tint, blur radius, and ripple distortion. Keep **Opaque Texture** enabled on the URP asset or viewing camera. [Cyan Particle Blur](<../VFX/Materials/Cyan Particle Blur.mat>) · [Director impact example](Director/Animation/AnimationEffects/DirectorBasicAttack_Hit.prefab)

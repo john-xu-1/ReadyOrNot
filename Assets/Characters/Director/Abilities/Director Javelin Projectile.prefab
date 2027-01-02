@@ -122,6 +122,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ReadyOrNot.Characters.CombatProjectile
   ShowTopMostFoldoutHeaderGroup: 1
   radius: 0.14
+  combatantHitRadius: 0.8
   collisionLayers:
     serializedVersion: 2
     m_Bits: 4294967291

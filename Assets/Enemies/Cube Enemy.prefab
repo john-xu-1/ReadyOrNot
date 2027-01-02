@@ -196,7 +196,7 @@ MonoBehaviour:
   level: 1
   baseStats:
     attack: 12
-    maxHealth: 40
+    maxHealth: 160
     defense: 0
     resistancePercent: 10
     damageReductionPercent: 0
